@@ -1,0 +1,101 @@
+:root {
+  color-scheme: light dark;
+
+  /* Typography */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  --editor-font-size: 16px;
+  --editor-line-height: 1.8;
+  --paper-max-width: 740px;
+
+  /* Ink & Celadon Studio palette (light / dark via light-dark()) */
+  --bg-app: light-dark(#f5f7f9, #12161b);
+  --bg-surface: light-dark(#eef2f5, #151a20);
+  --bg-paper: light-dark(#ffffff, #181e25);
+  --bg-hover: light-dark(#e6ecf0, #202832);
+  --bg-active: light-dark(#dce6ec, #27323f);
+
+  --border: light-dark(#dce3e8, #2a333e);
+  --border-strong: light-dark(#c5d0d8, #374352);
+
+  --text-primary: light-dark(#18212b, #e4ebf1);
+  --text-secondary: light-dark(#536270, #8e9eae);
+  --text-muted: light-dark(#748392, #6f7f90);
+
+  --accent: light-dark(#1f5a7a, #5ba4cf);
+  --accent-soft: light-dark(#e7f0f5, #1c2c38);
+  --saved: light-dark(#2c6e58, #57b293);
+  --saved-soft: light-dark(#e8f3ef, #1a2c26);
+  --unsaved: light-dark(#9a5b13, #df9b4b);
+  --unsaved-soft: light-dark(#f7efe4, #302418);
+  --danger: light-dark(#a1322e, #df6b66);
+  --danger-soft: light-dark(#f8eae9, #311d1c);
+
+  /* Layout */
+  --titlebar-h: 44px;
+  --toolbar-h: 38px;
+  --statusbar-h: 28px;
+  --sidebar-w: 248px;
+  --outline-w: 228px;
+
+  /* Scrollbar */
+  scrollbar-width: thin;
+  scrollbar-color: light-dark(#c5d0d8, #333f4c) transparent;
+}
+
+:root:has(> head > meta[name='color-scheme'][content='light']) {
+  color-scheme: light;
+}
+
+:root:has(> head > meta[name='color-scheme'][content='dark']) {
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

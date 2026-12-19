@@ -227,6 +227,7 @@ export interface AppSettings {
   autoSaveDebounceMs: number
   lastWorkspacePath: string | null
   recentFiles: string[]
+  onboardingCompleted: boolean
   ai: AiSettings
   export: ExportSettings
 }

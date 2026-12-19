@@ -1,6 +1,9 @@
 {
   "name": "lithedesk",
   "version": "0.1.0",
+  "description": "Local-first, privacy-focused AI Chinese writing and document studio",
+  "author": "LitheDesk Contributors <opensource@lithedesk.dev>",
+  "homepage": "https://lithedesk.dev",
   "license": "MIT",
   "private": true,
   "main": "./out/main/index.js",
@@ -11,7 +14,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "check:licenses": "node scripts/check-licenses.mjs",
-    "smoke:electron": "node scripts/smoke-electron.mjs"
+    "smoke:electron": "node scripts/smoke-electron.mjs",
+    "dist:linux": "pnpm build && electron-builder --linux AppImage deb",
+    "dist:linux:dir": "pnpm build && electron-builder --linux dir",
+    "dist:win": "pnpm build && electron-builder --win nsis",
+    "bench": "node scripts/bench-performance.mjs",
+    "generate:notices": "node scripts/generate-third-party-notices.mjs"
   },
   "dependencies": {
     "@tiptap/core": "3.35.3",
@@ -36,6 +44,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.2.0",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "typescript": "^5.8.0",
     "vite": "^7.3.8",

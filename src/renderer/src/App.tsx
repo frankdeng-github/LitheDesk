@@ -13,6 +13,7 @@ import { countChineseDocumentStats } from '@shared/word-count'
 import { AiSettingsModal } from './components/AiSettingsModal'
 import { EditorCanvas } from './components/EditorCanvas'
 import { ExportModal } from './components/ExportModal'
+import { OnboardingModal } from './components/OnboardingModal'
 import { RightOutlinePane } from './components/RightOutlinePane'
 import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
@@ -55,6 +56,7 @@ export function App() {
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
   const [exportSettings, setExportSettings] = useState<ExportSettings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [references, setReferences] = useState<ReferenceDocSummary[]>([])
   const [referencesBusy, setReferencesBusy] = useState(false)
@@ -154,6 +156,9 @@ export function App() {
         setOfflineStats(stats)
         setMetrics(m)
         setReferences(refs)
+        if (settings.onboardingCompleted === false) {
+          setOnboardingOpen(true)
+        }
         if (settings.lastWorkspacePath) {
           setWorkspacePath(settings.lastWorkspacePath)
           void refreshTree(settings.lastWorkspacePath)
@@ -279,6 +284,35 @@ export function App() {
     },
     [reportError]
   )
+
+  const handleCompleteOnboarding = useCallback(
+    async (selectedOllamaModel?: string) => {
+      try {
+        const patch: { onboardingCompleted: boolean; ai?: AiSettings } = {
+          onboardingCompleted: true
+        }
+        if (selectedOllamaModel && aiSettings) {
+          patch.ai = {
+            ...aiSettings,
+            provider: 'ollama',
+            model: selectedOllamaModel
+          }
+        }
+        const updated = await window.litheDesk.updateSettings(patch)
+        setAiSettings(updated.ai)
+        setOnboardingOpen(false)
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '保存新手引导状态失败。')
+      }
+    },
+    [aiSettings, reportError]
+  )
+
+  const handleOpenAiSettingsFromOnboarding = useCallback(() => {
+    void handleCompleteOnboarding(undefined).then(() => {
+      setSettingsOpen(true)
+    })
+  }, [handleCompleteOnboarding])
 
   const handleAddReferenceFiles = useCallback(async () => {
     setReferencesBusy(true)
@@ -481,6 +515,18 @@ export function App() {
         offlineLock={offlineLock}
         onClose={() => setSettingsOpen(false)}
         onSave={handleSaveAiSettings}
+        onOpenOnboarding={() => {
+          setSettingsOpen(false)
+          setOnboardingOpen(true)
+        }}
+      />
+
+      <OnboardingModal
+        open={onboardingOpen}
+        aiSettings={aiSettings}
+        onClose={() => setOnboardingOpen(false)}
+        onComplete={handleCompleteOnboarding}
+        onOpenAiSettings={handleOpenAiSettingsFromOnboarding}
       />
 
       <ExportModal

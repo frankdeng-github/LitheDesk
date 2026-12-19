@@ -35,8 +35,9 @@ export const REWRITE_PRESETS: readonly RewritePreset[] = [
   {
     action: 'formal',
     label: '转公文',
-    description: '改写为正式、规范的书面公文风格',
-    instruction: '将以下文字改写为正式、严谨、规范的中文公文或商务书面语，保留核心事实。'
+    description: '改写为正式规范的公文风格，正文段落首行自动缩进两格',
+    instruction:
+      '将以下文字改写为正式、严谨、规范的中文公文或商务书面语，保留核心事实。每个正文段落首行使用两个全角空格（\u3000\u3000）缩进。'
   },
   {
     action: 'translate',
@@ -121,4 +122,57 @@ export function buildChatMessages(
   messages.push({ role: 'user', content: userInput })
 
   return { messages, includedChars, totalDocChars, truncated }
+}
+
+/**
+ * Normalizes formal (公文) paragraph indentation by ensuring every non-empty
+ * body paragraph starts with exactly two ideographic spaces (\u3000\u3000).
+ * Blank lines, Markdown headings, and list items are left unindented.
+ */
+export function normalizeFormalParagraphIndent(text: string): string {
+  const normalized = text.replace(/\r\n/g, '\n')
+  return normalized
+    .split('\n')
+    .map((line) => {
+      if (line.trim().length === 0) {
+        return ''
+      }
+      const trimmedStart = line.replace(/^[ \t\u3000]+/, '')
+      if (/^#{1,6}\s/.test(trimmedStart) || /^(?:[-*+]|\d+[.)])\s/.test(trimmedStart)) {
+        return trimmedStart
+      }
+      return `\u3000\u3000${trimmedStart}`
+    })
+    .join('\n')
+}
+
+export interface WritingStyleDescription {
+  label: string
+  shortHint: string
+  detail: string
+}
+
+/**
+ * Maps a model temperature value to a plain-language Chinese writing style description.
+ */
+export function describeWritingStyle(temperature: number): WritingStyleDescription {
+  if (temperature <= 0.35) {
+    return {
+      label: '严谨稳妥',
+      shortHint: '表达克制准确，适合公文、报告、纠错和翻译',
+      detail: '数值越低，回答越稳定保守、少自由发挥，适合需要准确规范的公文、报告、纠错和翻译场景。'
+    }
+  }
+  if (temperature <= 0.7) {
+    return {
+      label: '均衡自然',
+      shortHint: '兼顾准确与流畅，适合日常润色、扩写和总结',
+      detail: '数值适中，在保持准确的前提下表达更自然顺畅，适合日常润色、扩写、改写和总结场景。'
+    }
+  }
+  return {
+    label: '发散有创意',
+    shortHint: '用词更丰富、更有想象力，适合头脑风暴和创意写作',
+    detail: '数值越高，用词和思路越多样有想象力，适合头脑风暴、故事构思和创意写作场景。'
+  }
 }

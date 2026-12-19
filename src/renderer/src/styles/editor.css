@@ -44,6 +44,38 @@
   max-width: 320px;
 }
 
+.doc-title--editable {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: text;
+  font-family: inherit;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.doc-title--editable:hover {
+  background: var(--bg-hover, rgba(127, 127, 127, 0.1));
+  border-color: var(--border);
+}
+
+.doc-title-input {
+  width: 240px;
+  max-width: 320px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+}
+
 .dirty-dot {
   display: inline-block;
   width: 7px;
@@ -1100,6 +1132,68 @@
 .settings-input:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
+}
+
+.settings-style-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-app);
+}
+
+.settings-style-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.settings-style-title-group {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.settings-style-value {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted, var(--text-secondary));
+}
+
+.settings-style-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.settings-style-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.settings-style-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.settings-style-detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
 }
 
 .settings-model-list {

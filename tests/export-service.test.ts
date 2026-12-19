@@ -4,7 +4,12 @@ import os from 'node:os'
 import path from 'node:path'
 import mammoth from 'mammoth'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { exportToDocx, renderExportHtml, resolveSafeExportImage } from '../src/main/export-service'
+import {
+  exportToDocx,
+  renderExportHtml,
+  resolveSafeExportImage,
+  stripLeadingIdeographicSpaces
+} from '../src/main/export-service'
 import { parseMarkdownBlocksForExport } from '../src/shared/export-templates'
 import type { ExportOptions } from '../src/shared/ipc'
 
@@ -84,7 +89,53 @@ describe('export-service', () => {
     })
   })
 
+  describe('stripLeadingIdeographicSpaces', () => {
+    it('strips leading ideographic spaces from the first text run and preserves content and other runs', () => {
+      const runs = [
+        { kind: 'text' as const, text: '\u3000\u3000正文开始' },
+        { kind: 'bold' as const, text: '加粗内容' },
+        { kind: 'text' as const, text: '\u3000保留中间空格' }
+      ]
+      expect(stripLeadingIdeographicSpaces(runs)).toEqual([
+        { kind: 'text', text: '正文开始' },
+        { kind: 'bold', text: '加粗内容' },
+        { kind: 'text', text: '\u3000保留中间空格' }
+      ])
+    })
+
+    it('drops a first text run that consists solely of ideographic spaces', () => {
+      const runs = [
+        { kind: 'text' as const, text: '\u3000\u3000' },
+        { kind: 'bold' as const, text: '加粗开头' }
+      ]
+      expect(stripLeadingIdeographicSpaces(runs)).toEqual([{ kind: 'bold', text: '加粗开头' }])
+    })
+  })
+
   describe('renderExportHtml', () => {
+    it('strips redundant leading ideographic spaces for official template but preserves them for modern report template', async () => {
+      const md = '\u3000\u3000这是一段带有首行全角缩进的正文。'
+
+      const officialHtml = await renderExportHtml(md, {
+        markdown: md,
+        templateId: 'official-gb9704',
+        fontMode: 'open-source',
+        includePageNumbers: false
+      })
+      expect(officialHtml).toContain('<p class="body-p">这是一段带有首行全角缩进的正文。</p>')
+      expect(officialHtml).not.toContain('<p class="body-p">\u3000\u3000')
+
+      const modernHtml = await renderExportHtml(md, {
+        markdown: md,
+        templateId: 'modern-report',
+        fontMode: 'open-source',
+        includePageNumbers: false
+      })
+      expect(modernHtml).toContain(
+        '<p class="body-p">\u3000\u3000这是一段带有首行全角缩进的正文。</p>'
+      )
+    })
+
     it('renders GB/T 9704 margins (37mm), line-height (28pt), open-source & system font CSS, and embeds safe image', async () => {
       const md = [
         '## 一、工作要求',

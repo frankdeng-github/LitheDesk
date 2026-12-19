@@ -10,7 +10,11 @@ import {
   Square,
   X
 } from 'lucide-react'
-import { buildRewriteMessages, REWRITE_PRESETS } from '@shared/ai-prompts'
+import {
+  buildRewriteMessages,
+  normalizeFormalParagraphIndent,
+  REWRITE_PRESETS
+} from '@shared/ai-prompts'
 import type { AiRewriteAction, AiSettings } from '@shared/ipc'
 import { computeChineseDiff } from '@shared/text-diff'
 
@@ -232,13 +236,31 @@ export function SelectionAiPopover({
 
   const handleReplace = useCallback(() => {
     if (!editor || !snapshot || !revisedText) return
-    editor
-      .chain()
-      .focus()
-      .insertContentAt({ from: snapshot.from, to: snapshot.to }, revisedText)
-      .run()
+    const effectiveText =
+      lastAction === 'formal' ? normalizeFormalParagraphIndent(revisedText) : revisedText
+    const lines = effectiveText.replace(/\r\n/g, '\n').split('\n')
+    if (lines.length > 1) {
+      const nodes = lines
+        .filter((line, idx) => line.length > 0 || (idx > 0 && idx < lines.length - 1))
+        .map((line) =>
+          line.length > 0
+            ? { type: 'paragraph', content: [{ type: 'text', text: line }] }
+            : { type: 'paragraph' }
+        )
+      editor
+        .chain()
+        .focus()
+        .insertContentAt({ from: snapshot.from, to: snapshot.to }, nodes)
+        .run()
+    } else {
+      editor
+        .chain()
+        .focus()
+        .insertContentAt({ from: snapshot.from, to: snapshot.to }, effectiveText)
+        .run()
+    }
     resetAll()
-  }, [editor, resetAll, revisedText, snapshot])
+  }, [editor, lastAction, resetAll, revisedText, snapshot])
 
   const handleInsertBelow = useCallback(() => {
     if (!editor || !snapshot || !revisedText) return

@@ -243,6 +243,31 @@ export function App() {
     }
   }, [applyDocumentPayload, refreshTree, reportError, workspacePath])
 
+  const handleRenameDocument = useCallback(
+    async (newName: string) => {
+      const trimmed = newName.trim()
+      if (!trimmed || trimmed === fileName) return
+      if (!documentPath) {
+        setFileName(/\.[a-z0-9]+$/i.test(trimmed) ? trimmed : `${trimmed}.md`)
+        return
+      }
+      try {
+        const nextPath = await window.litheDesk.renameDocument(documentPath, trimmed)
+        setDocumentPath(nextPath)
+        setFileName(getBaseName(nextPath))
+        setRecentFiles((prev) =>
+          [nextPath, ...prev.filter((p) => p !== documentPath && p !== nextPath)].slice(0, 10)
+        )
+        if (workspacePath) {
+          await refreshTree(workspacePath)
+        }
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '重命名文档失败。')
+      }
+    },
+    [documentPath, fileName, refreshTree, reportError, workspacePath]
+  )
+
   const handleInsertImage = useCallback(async () => {
     if (!editor) return
     if (!documentPath) {
@@ -446,6 +471,7 @@ export function App() {
         onToggleOfflineLock={() => void handleToggleOfflineLock()}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenExport={() => setExportOpen(true)}
+        onRenameDocument={(newName) => void handleRenameDocument(newName)}
       />
 
       {errorMessage && (

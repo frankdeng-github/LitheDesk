@@ -153,6 +153,23 @@ async function writeBufferAtomic(targetPath: string, data: Buffer): Promise<void
   }
 }
 
+/**
+ * Strips leading ideographic spaces (\u3000) from the first text run of a paragraph
+ * so templates with first-line indentation do not double-indent.
+ */
+export function stripLeadingIdeographicSpaces(runs: ExportInlineRun[]): ExportInlineRun[] {
+  if (runs.length === 0) return runs
+  const first = runs[0]
+  if (!first || first.kind !== 'text' || !first.text.startsWith('\u3000')) {
+    return runs
+  }
+  const stripped = first.text.replace(/^\u3000+/, '')
+  if (stripped.length === 0) {
+    return runs.slice(1)
+  }
+  return [{ ...first, text: stripped }, ...runs.slice(1)]
+}
+
 function renderInlineRunsHtml(runs: ExportInlineRun[]): string {
   return runs
     .map((run) => {
@@ -204,7 +221,9 @@ export async function renderExportHtml(
         break
       }
       case 'paragraph': {
-        bodyParts.push(`<p class="body-p">${renderInlineRunsHtml(block.runs)}</p>`)
+        const runs =
+          template.firstLineIndentChars > 0 ? stripLeadingIdeographicSpaces(block.runs) : block.runs
+        bodyParts.push(`<p class="body-p">${renderInlineRunsHtml(runs)}</p>`)
         break
       }
       case 'list': {
@@ -478,11 +497,13 @@ export async function exportToDocx(
           break
         }
         case 'paragraph': {
+          const runs =
+            template.firstLineIndentChars > 0 ? stripLeadingIdeographicSpaces(block.runs) : block.runs
           children.push(
             new Paragraph({
               spacing: { ...spacingConfig, after: ptToTwip(2) },
               indent: firstLineIndentTwip > 0 ? { firstLine: firstLineIndentTwip } : undefined,
-              children: toDocxTextRuns(block.runs, fontSet.body, template.bodyFontSizePt, fontSet.mono)
+              children: toDocxTextRuns(runs, fontSet.body, template.bodyFontSizePt, fontSet.mono)
             })
           )
           break

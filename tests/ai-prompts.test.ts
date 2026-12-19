@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   REWRITE_PRESETS,
   buildChatMessages,
-  buildRewriteMessages
+  buildRewriteMessages,
+  describeWritingStyle,
+  normalizeFormalParagraphIndent
 } from '../src/shared/ai-prompts'
 
 describe('REWRITE_PRESETS', () => {
@@ -14,6 +16,65 @@ describe('REWRITE_PRESETS', () => {
       expect(preset.description.length).toBeGreaterThan(0)
       expect(preset.instruction.length).toBeGreaterThan(0)
     }
+  })
+
+  it('requires two-ideographic-space first-line indent in formal preset', () => {
+    const formal = REWRITE_PRESETS.find((p) => p.action === 'formal')
+    expect(formal).toBeDefined()
+    expect(formal?.description).toContain('缩进两格')
+    expect(formal?.instruction).toContain('\u3000\u3000')
+  })
+})
+
+describe('normalizeFormalParagraphIndent', () => {
+  it('adds two ideographic spaces to a single body paragraph', () => {
+    expect(normalizeFormalParagraphIndent('这是正文内容。')).toBe('\u3000\u3000这是正文内容。')
+  })
+
+  it('indents multiple paragraphs while preserving blank lines', () => {
+    const input = '第一段内容。\n\n第二段内容。\n第三段内容。'
+    expect(normalizeFormalParagraphIndent(input)).toBe(
+      '\u3000\u3000第一段内容。\n\n\u3000\u3000第二段内容。\n\u3000\u3000第三段内容。'
+    )
+  })
+
+  it('does not stack duplicate leading ideographic spaces', () => {
+    expect(normalizeFormalParagraphIndent('\u3000\u3000已缩进正文。')).toBe('\u3000\u3000已缩进正文。')
+    expect(normalizeFormalParagraphIndent('\u3000\u3000\u3000多余缩进正文。')).toBe(
+      '\u3000\u3000多余缩进正文。'
+    )
+  })
+
+  it('leaves markdown headings and list items unindented', () => {
+    const input = ['# 一级标题', '正文段落。', '- 无序列表项', '1. 有序列表项'].join('\n')
+    expect(normalizeFormalParagraphIndent(input)).toBe(
+      ['# 一级标题', '\u3000\u3000正文段落。', '- 无序列表项', '1. 有序列表项'].join('\n')
+    )
+  })
+})
+
+describe('describeWritingStyle', () => {
+  it('returns plain-language Chinese descriptions for low, medium, and high temperatures', () => {
+    const low = describeWritingStyle(0.2)
+    expect(low.label).toBe('严谨稳妥')
+    expect(low.shortHint.length).toBeGreaterThan(0)
+    expect(low.detail.length).toBeGreaterThan(0)
+
+    const lowBoundary = describeWritingStyle(0.35)
+    expect(lowBoundary.label).toBe('严谨稳妥')
+
+    const mid = describeWritingStyle(0.5)
+    expect(mid.label).toBe('均衡自然')
+    expect(mid.shortHint.length).toBeGreaterThan(0)
+    expect(mid.detail.length).toBeGreaterThan(0)
+
+    const midBoundary = describeWritingStyle(0.7)
+    expect(midBoundary.label).toBe('均衡自然')
+
+    const high = describeWritingStyle(0.9)
+    expect(high.label).toBe('发散有创意')
+    expect(high.shortHint.length).toBeGreaterThan(0)
+    expect(high.detail.length).toBeGreaterThan(0)
   })
 })
 

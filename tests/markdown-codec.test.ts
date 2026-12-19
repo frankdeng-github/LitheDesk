@@ -59,4 +59,13 @@ describe('markdown-codec round-trip', () => {
     expect(serialized).toContain('assets/季度工作总结/cover.png')
     expect(serialized).not.toContain('lithe-asset://')
   })
+
+  it('preserves leading two-ideographic-space paragraph indentation across round-trip', () => {
+    const md = '\u3000\u3000这是一段首行空两格的公文正文。\n\n\u3000\u3000第二段同样保留缩进。'
+    const json = parseMarkdownToJson(md, '/home/user/workspace')
+    const serialized = serializeJsonToMarkdown(json)
+
+    expect(serialized).toContain('\u3000\u3000这是一段首行空两格的公文正文。')
+    expect(serialized).toContain('\u3000\u3000第二段同样保留缩进。')
+  })
 })

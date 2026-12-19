@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Eye, EyeOff, RefreshCw, X } from 'lucide-react'
+import { describeWritingStyle } from '@shared/ai-prompts'
 import type { AiModelInfo, AiProbeResult, AiProviderMode, AiSettings } from '@shared/ipc'
 
 interface AiSettingsModalProps {
@@ -156,6 +157,9 @@ export function AiSettingsModal({
     offlineLock &&
     draft.openaiBaseUrl.trim().length > 0 &&
     !isLoopbackUrl(draft.openaiBaseUrl)
+
+  const clampedTemperature = Math.min(1, Math.max(0, draft.temperature))
+  const writingStyle = describeWritingStyle(clampedTemperature)
 
   return (
     <dialog
@@ -346,22 +350,36 @@ export function AiSettingsModal({
                   </button>
                 </div>
               </label>
-
-              <label className="settings-field">
-                <span className="settings-label">Temperature：{draft.temperature.toFixed(2)}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1.5}
-                  step={0.05}
-                  value={draft.temperature}
-                  onChange={(e) =>
-                    setDraft((prev) => ({ ...prev, temperature: Number(e.target.value) }))
-                  }
-                />
-              </label>
             </div>
           )}
+
+          <div className="settings-style-card">
+            <div className="settings-style-header">
+              <div className="settings-style-title-group">
+                <span className="settings-label">表达风格</span>
+                <span className="settings-style-value">{clampedTemperature.toFixed(2)}</span>
+              </div>
+              <span className="settings-style-badge">{writingStyle.label}</span>
+            </div>
+            <input
+              type="range"
+              className="settings-style-slider"
+              min={0}
+              max={1}
+              step={0.05}
+              value={clampedTemperature}
+              aria-label="表达风格"
+              onChange={(e) =>
+                setDraft((prev) => ({ ...prev, temperature: Number(e.target.value) }))
+              }
+            />
+            <div className="settings-style-ticks" aria-hidden="true">
+              <span>严谨</span>
+              <span>均衡</span>
+              <span>创意</span>
+            </div>
+            <p className="settings-style-detail">{writingStyle.detail}</p>
+          </div>
 
           {testResult && (
             <div

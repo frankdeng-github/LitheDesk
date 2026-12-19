@@ -275,7 +275,8 @@ export function parseMarkdownBlocksForExport(markdown: string): ExportBlock[] {
     // Paragraph (consume consecutive plain lines)
     const paraLines: string[] = []
     while (i < lines.length) {
-      const current = (lines[i] ?? '').trim()
+      const rawLine = lines[i] ?? ''
+      const current = rawLine.trim()
       if (
         !current ||
         current.startsWith('```') ||
@@ -291,7 +292,12 @@ export function parseMarkdownBlocksForExport(markdown: string): ExportBlock[] {
       if (current.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1] ?? '')) {
         break
       }
-      paraLines.push(current)
+      if (paraLines.length === 0) {
+        const leadingIdeographic = /^\u3000+/.exec(rawLine)?.[0] ?? ''
+        paraLines.push(leadingIdeographic + current)
+      } else {
+        paraLines.push(current)
+      }
       i++
     }
     const raw = paraLines.join(' ')

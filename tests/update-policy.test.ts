@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildInstallCommand,
+  buildLinuxPackageInstallPlan,
+  buildWindowsInstallerArgs,
   classifyAssetKind,
   compareSemver,
   formatBytes,
@@ -8,6 +10,7 @@ import {
   isTrustedUpdateUrl,
   isUpdateAvailable,
   normalizeVersion,
+  resolveRelaunchExecPath,
   selectRecommendedAsset,
   type UpdateAssetInfo
 } from '@shared/update-policy'
@@ -115,5 +118,51 @@ describe('update-policy assets and install commands', () => {
     expect(isTrustedUpdateUrl('https://github.com/other/repo/releases/latest')).toBe(false)
     expect(isTrustedUpdateUrl('https://evil.example.com/LitheDesk.exe')).toBe(false)
     expect(isTrustedUpdateUrl('file:///etc/passwd')).toBe(false)
+  })
+
+  it('builds dynamic Windows NSIS args with unquoted trailing /D=', () => {
+    expect(buildWindowsInstallerArgs('D:\\My Apps\\LitheDesk')).toEqual([
+      '--updated',
+      '--force-run',
+      '/S',
+      '/D=D:\\My Apps\\LitheDesk'
+    ])
+    expect(buildWindowsInstallerArgs(null)).toEqual(['--updated', '--force-run', '/S'])
+    expect(buildWindowsInstallerArgs('   ')).toEqual(['--updated', '--force-run', '/S'])
+  })
+
+  it('builds Linux pkexec package install plans with safe fallbacks', () => {
+    expect(
+      buildLinuxPackageInstallPlan('/home/frank/a.rpm', 'linux-rpm', { dnf: true, rpm: true })
+    ).toEqual({
+      command: 'pkexec',
+      args: ['dnf', '--disablerepo=*', '--nogpgcheck', '-y', 'upgrade', '/home/frank/a.rpm']
+    })
+    expect(
+      buildLinuxPackageInstallPlan('/home/frank/a.rpm', 'linux-rpm', { dnf: false, rpm: true })
+    ).toEqual({
+      command: 'pkexec',
+      args: ['rpm', '-U', '/home/frank/a.rpm']
+    })
+    expect(
+      buildLinuxPackageInstallPlan('/home/frank/a.deb', 'linux-deb', { aptGet: true, dpkg: true })
+    ).toEqual({
+      command: 'pkexec',
+      args: ['apt-get', 'install', '-y', '/home/frank/a.deb']
+    })
+    expect(
+      buildLinuxPackageInstallPlan('/home/frank/a.deb', 'linux-deb', { aptGet: false, dpkg: true })
+    ).toEqual({
+      command: 'pkexec',
+      args: ['dpkg', '-i', '/home/frank/a.deb']
+    })
+    expect(buildLinuxPackageInstallPlan('/home/frank/a.AppImage', 'linux-appimage', {})).toBeNull()
+  })
+
+  it('strips trailing deleted marker when resolving relaunch execPath', () => {
+    expect(resolveRelaunchExecPath('/opt/LitheDesk/lithedesk (deleted)')).toBe(
+      '/opt/LitheDesk/lithedesk'
+    )
+    expect(resolveRelaunchExecPath('/opt/LitheDesk/lithedesk')).toBe('/opt/LitheDesk/lithedesk')
   })
 })

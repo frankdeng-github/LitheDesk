@@ -13,6 +13,8 @@ import {
 interface UpdateModalProps {
   open: boolean
   checking: boolean
+  installing: boolean
+  installError: string | null
   result: UpdateCheckResult | null
   downloadProgress: UpdateDownloadProgressEvent | null
   onClose: () => void
@@ -28,6 +30,8 @@ interface UpdateModalProps {
 export function UpdateModal({
   open,
   checking,
+  installing,
+  installError,
   result,
   downloadProgress,
   onClose,
@@ -70,6 +74,9 @@ export function UpdateModal({
   const dlState = downloadProgress?.state ?? null
   const isDownloading = dlState === 'downloading'
   const isCompleted = dlState === 'completed'
+  const canAutoInstall = Boolean(downloadProgress?.canAutoInstall)
+  const targetInstallPath = downloadProgress?.targetInstallPath ?? null
+  const isBusy = isDownloading || installing
   const totalBytes = downloadProgress?.totalBytes || asset?.sizeBytes || 0
   const downloadedBytes = downloadProgress?.downloadedBytes ?? 0
   const progressPercent =
@@ -82,7 +89,7 @@ export function UpdateModal({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault()
-        if (!isDownloading) {
+        if (!isBusy) {
           onClose()
         }
       }}
@@ -103,7 +110,7 @@ export function UpdateModal({
             className="icon-btn"
             aria-label="关闭"
             onClick={onClose}
-            disabled={isDownloading}
+            disabled={isBusy}
           >
             <X size={15} />
           </button>
@@ -174,17 +181,46 @@ export function UpdateModal({
                 <div className="update-complete-title">
                   安装包已下载至：{downloadProgress.savedPath}
                 </div>
-                {downloadProgress.installCommand ? (
-                  <>
-                    <code className="update-cmd-box">{downloadProgress.installCommand}</code>
-                    <p className="update-complete-hint">
-                      退出 LitheDesk 后在终端粘贴执行即可覆盖升级，保留所有文档和设置。
-                    </p>
-                  </>
+                {canAutoInstall ? (
+                  <p className="update-complete-hint">
+                    {downloadProgress.packageKind === 'win-nsis'
+                      ? targetInstallPath
+                        ? `将自动覆盖当前安装目录（${targetInstallPath}）并在完成后重启 LitheDesk，保留所有文档和设置。`
+                        : '将自动覆盖现有版本并在完成后重启 LitheDesk，保留所有文档和设置。'
+                      : downloadProgress.packageKind === 'linux-appimage' && targetInstallPath
+                        ? `将自动替换当前程序文件（${targetInstallPath}）并立即重启 LitheDesk，保留所有文档和设置。`
+                        : '点击「立即覆盖更新并重启」后将弹出系统管理员密码框，授权后自动覆盖升级并重启 LitheDesk，保留所有文档和设置。'}
+                  </p>
                 ) : (
                   <p className="update-complete-hint">
-                    点击下方按钮将启动安装程序并自动退出 LitheDesk，安装过程不会删除文档和设置。
+                    当前运行方式不支持自动替换，请打开下载目录手动运行新版安装包。
                   </p>
+                )}
+
+                {installError && (
+                  <div className="update-error-box">{installError}</div>
+                )}
+
+                {downloadProgress.installCommand && (
+                  <details
+                    className="update-manual-fallback"
+                    open={Boolean(installError) || !canAutoInstall}
+                  >
+                    <summary className="update-manual-summary">
+                      手动终端命令（备用）
+                    </summary>
+                    <div className="update-manual-body">
+                      <code className="update-cmd-box">{downloadProgress.installCommand}</code>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => void handleCopyCommand(downloadProgress.installCommand!)}
+                      >
+                        {copiedCmd ? <Check size={13} /> : <Copy size={13} />}
+                        <span>{copiedCmd ? '已复制命令' : '复制升级命令'}</span>
+                      </button>
+                    </div>
+                  </details>
                 )}
               </div>
             )}
@@ -208,7 +244,7 @@ export function UpdateModal({
                     忽略此版本
                   </button>
                 )}
-                {!isDownloading && (
+                {!isBusy && (
                   <button
                     type="button"
                     className="btn-secondary"
@@ -230,30 +266,28 @@ export function UpdateModal({
                     <button
                       type="button"
                       className="btn-secondary"
+                      disabled={installing}
                       onClick={onRevealDownloaded}
                     >
                       <FolderOpen size={13} />
                       <span>打开下载目录</span>
                     </button>
-                    {downloadProgress.installCommand ? (
+                    {canAutoInstall && (
                       <button
                         type="button"
                         className="btn-primary"
                         autoFocus
-                        onClick={() => void handleCopyCommand(downloadProgress.installCommand!)}
-                      >
-                        {copiedCmd ? <Check size={13} /> : <Copy size={13} />}
-                        <span>{copiedCmd ? '已复制命令' : '复制升级命令'}</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        autoFocus
+                        disabled={installing}
                         onClick={onLaunchInstaller}
                       >
-                        <Download size={13} />
-                        <span>启动安装程序并退出</span>
+                        {installing ? (
+                          <RefreshCw size={13} className="update-spin" />
+                        ) : (
+                          <Download size={13} />
+                        )}
+                        <span>
+                          {installing ? '正在覆盖安装…' : '立即覆盖更新并重启'}
+                        </span>
                       </button>
                     )}
                   </>

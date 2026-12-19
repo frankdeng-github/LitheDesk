@@ -477,19 +477,14 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.UPDATE_LAUNCH_INSTALLER, async () => {
-    const last = updateService.getLastDownloaded()
-    if (!last) {
-      return { ok: false, error: '未找到已下载的安装包。' }
-    }
-    if (last.kind !== 'win-nsis') {
-      shell.showItemInFolder(last.path)
-      return { ok: false, error: '当前系统请使用升级命令或打开下载目录手动安装。' }
-    }
-    const openError = await shell.openPath(last.path)
-    if (openError) {
-      return { ok: false, error: openError }
-    }
-    setTimeout(() => app.quit(), 300)
-    return { ok: true }
+    return updateService.installDownloadedUpdate({
+      onRelaunch: (execPath) => {
+        app.relaunch({ execPath })
+        app.exit(0)
+      },
+      onQuit: () => {
+        app.quit()
+      }
+    })
   })
 }

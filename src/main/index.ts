@@ -144,7 +144,9 @@ function createWindow(): BrowserWindow {
   })
 
   win.on('ready-to-show', () => {
-    if (!win.isDestroyed()) {
+    const silentSmoke =
+      process.env.LITHEDESK_SMOKE_TEST === '1' && !process.env.LITHEDESK_SMOKE_SCREENSHOT_DIR
+    if (!win.isDestroyed() && !silentSmoke) {
       win.show()
     }
   })

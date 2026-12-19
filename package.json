@@ -5,6 +5,7 @@
   "author": "LitheDesk Contributors <opensource@lithedesk.dev>",
   "homepage": "https://lithedesk.dev",
   "license": "MIT",
+  "packageManager": "pnpm@11.4.0",
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
@@ -15,7 +16,8 @@
     "test": "vitest run",
     "check:licenses": "node scripts/check-licenses.mjs",
     "smoke:electron": "node scripts/smoke-electron.mjs",
-    "dist:linux": "pnpm build && electron-builder --linux AppImage deb",
+    "dist:linux": "pnpm build && electron-builder --linux AppImage deb rpm",
+    "dist:linux:appimage": "pnpm build && electron-builder --linux AppImage",
     "dist:linux:dir": "pnpm build && electron-builder --linux dir",
     "dist:win": "pnpm build && electron-builder --win nsis",
     "bench": "node scripts/bench-performance.mjs",

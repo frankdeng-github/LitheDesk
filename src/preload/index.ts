@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import {
   IPC_CHANNELS,
+  type AiSettings,
+  type AiStreamEvent,
+  type AiStreamStartRequest,
   type AppSettings,
   type LitheDeskApi,
   type MenuCommand
@@ -40,6 +43,24 @@ const api: LitheDeskApi = {
     ipcRenderer.on(IPC_CHANNELS.MENU_COMMAND, listener)
     return () => {
       ipcRenderer.removeListener(IPC_CHANNELS.MENU_COMMAND, listener)
+    }
+  },
+  probeOllama: (baseUrl?: string) => ipcRenderer.invoke(IPC_CHANNELS.AI_PROBE_OLLAMA, baseUrl),
+  listAiModels: (overrideSettings?: Partial<AiSettings>) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AI_LIST_MODELS, overrideSettings),
+  testAiConnection: (overrideSettings?: Partial<AiSettings>) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AI_TEST_CONNECTION, overrideSettings),
+  startAiStream: (request: AiStreamStartRequest) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AI_STREAM_START, request),
+  abortAiStream: (requestId: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AI_STREAM_ABORT, requestId),
+  onAiStreamEvent: (callback: (event: AiStreamEvent) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: AiStreamEvent) => {
+      callback(payload)
+    }
+    ipcRenderer.on(IPC_CHANNELS.AI_STREAM_EVENT, listener)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.AI_STREAM_EVENT, listener)
     }
   }
 }

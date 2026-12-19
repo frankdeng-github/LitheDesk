@@ -3,11 +3,14 @@ import path from 'node:path'
 import { ipcMain, type BrowserWindow } from 'electron'
 import {
   IPC_CHANNELS,
+  type AiSettings,
+  type AiStreamStartRequest,
   type AppSettings,
   type DocumentPayload,
   type SaveResult,
   type StartupMetrics
 } from '@shared/ipc'
+import type { AiService } from './ai-service'
 import {
   clearDraft,
   importImageAsset,
@@ -37,6 +40,7 @@ export interface IpcHandlersContext {
   draftsDir: string
   getMainWindow: () => BrowserWindow | null
   offlineGuard: OfflineGuardController
+  aiService: AiService
   allowedAssetRoots: Set<string>
   metrics: StartupMetrics
   onEditorReady: () => void
@@ -71,7 +75,15 @@ async function readDocumentWithDraft(
 }
 
 export function registerIpcHandlers(ctx: IpcHandlersContext): void {
-  const { userDataDir, draftsDir, getMainWindow, offlineGuard, allowedAssetRoots, metrics } = ctx
+  const {
+    userDataDir,
+    draftsDir,
+    getMainWindow,
+    offlineGuard,
+    aiService,
+    allowedAssetRoots,
+    metrics
+  } = ctx
 
   ipcMain.handle(IPC_CHANNELS.OPEN_FOLDER, async () => {
     const folder = await openFolderDialog(getMainWindow())
@@ -256,5 +268,53 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
   ipcMain.handle(IPC_CHANNELS.GET_METRICS, () => {
     metrics.rssBytes = process.memoryUsage().rss
     return { ...metrics }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.AI_PROBE_OLLAMA, async (_event, baseUrl?: string) => {
+    const settings = await loadAppSettings(userDataDir)
+    const target = baseUrl?.trim() || settings.ai.ollamaBaseUrl
+    return aiService.probeOllama(target)
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.AI_LIST_MODELS,
+    async (_event, overrideSettings?: Partial<AiSettings>) => {
+      const settings = await loadAppSettings(userDataDir)
+      const merged: AiSettings = {
+        ...settings.ai,
+        ...(overrideSettings ?? {})
+      }
+      return aiService.listModels(merged)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.AI_TEST_CONNECTION,
+    async (_event, overrideSettings?: Partial<AiSettings>) => {
+      const settings = await loadAppSettings(userDataDir)
+      const merged: AiSettings = {
+        ...settings.ai,
+        ...(overrideSettings ?? {})
+      }
+      return aiService.testConnection(merged)
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.AI_STREAM_START, async (_event, request: AiStreamStartRequest) => {
+    const settings = await loadAppSettings(userDataDir)
+    const merged: AiSettings = {
+      ...settings.ai,
+      ...(request.overrideSettings ?? {})
+    }
+    void aiService.startStream(request, merged, (event) => {
+      const win = getMainWindow()
+      if (win && !win.isDestroyed()) {
+        win.webContents.send(IPC_CHANNELS.AI_STREAM_EVENT, event)
+      }
+    })
+  })
+
+  ipcMain.handle(IPC_CHANNELS.AI_STREAM_ABORT, (_event, requestId: string) => {
+    aiService.abortStream(requestId)
   })
 }

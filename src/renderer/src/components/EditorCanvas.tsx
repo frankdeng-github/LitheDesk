@@ -1,16 +1,20 @@
 import { useEffect, useRef } from 'react'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
+import type { AiSettings } from '@shared/ipc'
 import { createEditorExtensions } from '../editor/extensions'
 import {
   parseMarkdownToJson,
   serializeJsonToMarkdown,
   toDisplayImageUrl
 } from '../editor/markdown-codec'
+import { SelectionAiPopover } from './SelectionAiPopover'
 
 interface EditorCanvasProps {
   documentKey: string
   documentPath: string | null
   initialMarkdown: string
+  aiSettings: AiSettings | null
+  onOpenSettings: () => void
   onEditorReady: (editor: Editor) => void
   onMarkdownChange: (markdown: string) => void
   onError: (message: string) => void
@@ -26,6 +30,8 @@ export function EditorCanvas({
   documentKey,
   documentPath,
   initialMarkdown,
+  aiSettings,
+  onOpenSettings,
   onEditorReady,
   onMarkdownChange,
   onError
@@ -120,6 +126,12 @@ export function EditorCanvas({
       <article className="paper">
         <EditorContent editor={editor} />
       </article>
+      <SelectionAiPopover
+        editor={editor}
+        aiSettings={aiSettings}
+        onOpenSettings={onOpenSettings}
+        onError={onError}
+      />
     </main>
   )
 }

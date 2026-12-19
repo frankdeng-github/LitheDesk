@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
 import { IPC_CHANNELS, type MenuCommand, type StartupMetrics } from '@shared/ipc'
+import { createAiService, type AiService } from './ai-service'
 import { registerAssetProtocol, registerAssetSchemePrivileged } from './asset-protocol'
 import { registerIpcHandlers } from './ipc-handlers'
 import { loadAppSettings } from './metadata-store'
@@ -16,6 +17,7 @@ if (process.env.LITHEDESK_USER_DATA_DIR) {
 registerAssetSchemePrivileged()
 
 let mainWindow: BrowserWindow | null = null
+let activeAiService: AiService | null = null
 const allowedAssetRoots = new Set<string>()
 const metrics: StartupMetrics = {
   appStartMs: mainStartEpochMs,
@@ -147,6 +149,7 @@ function createWindow(): BrowserWindow {
   })
 
   win.on('closed', () => {
+    activeAiService?.abortAll()
     if (mainWindow === win) {
       mainWindow = null
     }
@@ -172,6 +175,8 @@ app.whenReady().then(async () => {
   }
 
   const offlineGuard = installOfflineGuard(settings.offlineLock, settings.allowLan)
+  const aiService = createAiService({ checkUrl: (url) => offlineGuard.checkUrl(url) })
+  activeAiService = aiService
   registerAssetProtocol(() => Array.from(allowedAssetRoots))
 
   registerIpcHandlers({
@@ -179,6 +184,7 @@ app.whenReady().then(async () => {
     draftsDir,
     getMainWindow: () => mainWindow,
     offlineGuard,
+    aiService,
     allowedAssetRoots,
     metrics,
     onEditorReady: () => {
@@ -199,6 +205,7 @@ app.whenReady().then(async () => {
 })
 
 app.on('window-all-closed', () => {
+  activeAiService?.abortAll()
   if (process.platform !== 'darwin') {
     app.quit()
   }

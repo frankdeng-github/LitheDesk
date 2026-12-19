@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Editor } from '@tiptap/react'
+import type { AiSettings } from '@shared/ipc'
+import { AiChatPane } from './AiChatPane'
 
 interface HeadingItem {
   level: number
@@ -9,7 +11,13 @@ interface HeadingItem {
 
 interface RightOutlinePaneProps {
   editor: Editor | null
+  documentContent: string
+  aiSettings: AiSettings | null
+  onOpenSettings: () => void
+  onError: (message: string) => void
 }
+
+type RightTab = 'outline' | 'chat'
 
 function extractHeadings(editor: Editor): HeadingItem[] {
   const items: HeadingItem[] = []
@@ -28,7 +36,14 @@ function extractHeadings(editor: Editor): HeadingItem[] {
   return items
 }
 
-export function RightOutlinePane({ editor }: RightOutlinePaneProps) {
+export function RightOutlinePane({
+  editor,
+  documentContent,
+  aiSettings,
+  onOpenSettings,
+  onError
+}: RightOutlinePaneProps) {
+  const [activeTab, setActiveTab] = useState<RightTab>('outline')
   const [headings, setHeadings] = useState<HeadingItem[]>([])
 
   useEffect(() => {
@@ -58,31 +73,58 @@ export function RightOutlinePane({ editor }: RightOutlinePaneProps) {
   }
 
   return (
-    <aside className="outline-pane" aria-label="文档大纲">
-      <div className="outline-header">
-        <span>
-          <span className="outline-header-active">大纲</span>
-          <span className="outline-header-muted"> / AI 对话（阶段二）</span>
-        </span>
+    <aside
+      className={`outline-pane ${activeTab === 'chat' ? 'outline-pane--chat' : ''}`}
+      aria-label={activeTab === 'outline' ? '文档大纲' : 'AI 对话'}
+    >
+      <div className="outline-header" role="tablist" aria-label="右侧面板切换">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'outline'}
+          className={`outline-tab ${activeTab === 'outline' ? 'outline-tab--active' : ''}`}
+          onClick={() => setActiveTab('outline')}
+        >
+          大纲
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'chat'}
+          className={`outline-tab ${activeTab === 'chat' ? 'outline-tab--active' : ''}`}
+          onClick={() => setActiveTab('chat')}
+        >
+          AI 对话
+        </button>
       </div>
 
-      <div className="outline-list">
-        {headings.length === 0 ? (
-          <div className="outline-empty">暂无标题，输入 # 标题 即可生成大纲</div>
-        ) : (
-          headings.map((item, idx) => (
-            <button
-              key={`${item.pos}-${idx}`}
-              type="button"
-              className={`outline-item outline-item--h${Math.min(3, item.level)}`}
-              onClick={() => jumpToHeading(item.pos)}
-              title={item.text}
-            >
-              {item.text}
-            </button>
-          ))
-        )}
-      </div>
+      {activeTab === 'outline' ? (
+        <div className="outline-list">
+          {headings.length === 0 ? (
+            <div className="outline-empty">暂无标题，输入 # 标题 即可生成大纲</div>
+          ) : (
+            headings.map((item, idx) => (
+              <button
+                key={`${item.pos}-${idx}`}
+                type="button"
+                className={`outline-item outline-item--h${Math.min(3, item.level)}`}
+                onClick={() => jumpToHeading(item.pos)}
+                title={item.text}
+              >
+                {item.text}
+              </button>
+            ))
+          )}
+        </div>
+      ) : (
+        <AiChatPane
+          editor={editor}
+          documentContent={documentContent}
+          aiSettings={aiSettings}
+          onOpenSettings={onOpenSettings}
+          onError={onError}
+        />
+      )}
     </aside>
   )
 }

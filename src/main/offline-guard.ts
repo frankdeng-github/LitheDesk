@@ -2,9 +2,15 @@ import { session } from 'electron'
 import type { OfflineGuardStats } from '@shared/ipc'
 import { isUrlAllowedUnderOfflineLock } from '@shared/offline-policy'
 
+export interface OfflineUrlCheckResult {
+  allowed: boolean
+  reason?: string
+}
+
 export interface OfflineGuardController {
   getStats: () => OfflineGuardStats
   setConfig: (enabled: boolean, allowLan: boolean) => void
+  checkUrl: (url: string) => OfflineUrlCheckResult
 }
 
 export function installOfflineGuard(
@@ -46,6 +52,31 @@ export function installOfflineGuard(
     callback({ cancel: true })
   })
 
+  const checkUrl = (url: string): OfflineUrlCheckResult => {
+    if (!enabled) {
+      allowedCount += 1
+      return { allowed: true }
+    }
+
+    if (devRendererUrl && url.startsWith(devRendererUrl)) {
+      allowedCount += 1
+      return { allowed: true }
+    }
+
+    if (isUrlAllowedUnderOfflineLock(url, { allowLan })) {
+      allowedCount += 1
+      return { allowed: true }
+    }
+
+    blockedCount += 1
+    lastBlockedUrl = url
+    lastBlockedAtMs = Date.now()
+    return {
+      allowed: false,
+      reason: '纯离线锁已开启，已拦截非本地外部网络请求'
+    }
+  }
+
   return {
     getStats: () => ({
       enabled,
@@ -58,6 +89,7 @@ export function installOfflineGuard(
     setConfig: (nextEnabled: boolean, nextAllowLan: boolean) => {
       enabled = nextEnabled
       allowLan = nextAllowLan
-    }
+    },
+    checkUrl
   }
 }

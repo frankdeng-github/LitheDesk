@@ -5,6 +5,7 @@ import {
   PanelRight,
   ShieldCheck,
   ShieldOff,
+  Sparkles,
   Sun
 } from 'lucide-react'
 import type { OfflineGuardStats } from '@shared/ipc'
@@ -24,6 +25,7 @@ interface TitleBarProps {
   onToggleOutline: () => void
   onCycleTheme: () => void
   onToggleOfflineLock: () => void
+  onOpenSettings: () => void
 }
 
 const THEME_LABELS: Record<ThemeMode, string> = {
@@ -44,7 +46,8 @@ export function TitleBar({
   onToggleSidebar,
   onToggleOutline,
   onCycleTheme,
-  onToggleOfflineLock
+  onToggleOfflineLock,
+  onOpenSettings
 }: TitleBarProps) {
   const blockedCount = offlineStats?.blockedCount ?? 0
   const lockTooltip = offlineLock
@@ -79,6 +82,17 @@ export function TitleBar({
       </div>
 
       <div className="titlebar-right">
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onOpenSettings}
+          title="AI 模型设置 (Ctrl+,)"
+          aria-label="AI 模型设置"
+        >
+          <Sparkles size={14} />
+          <span>模型</span>
+        </button>
+
         <button
           type="button"
           className={`icon-btn ${offlineLock ? 'icon-btn--lock-on' : 'icon-btn--lock-off'}`}

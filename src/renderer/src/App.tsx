@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/react'
 import type {
+  AiSettings,
   DocumentPayload,
   OfflineGuardStats,
   StartupMetrics,
   WorkspaceEntry
 } from '@shared/ipc'
 import { countChineseDocumentStats } from '@shared/word-count'
+import { AiSettingsModal } from './components/AiSettingsModal'
 import { EditorCanvas } from './components/EditorCanvas'
 import { RightOutlinePane } from './components/RightOutlinePane'
 import { Sidebar } from './components/Sidebar'
@@ -47,6 +49,8 @@ export function App() {
   const [isDirty, setIsDirty] = useState(false)
 
   const [offlineLock, setOfflineLock] = useState(true)
+  const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [offlineStats, setOfflineStats] = useState<OfflineGuardStats | null>(null)
   const [metrics, setMetrics] = useState<StartupMetrics | null>(null)
   const [lastSaveMs, setLastSaveMs] = useState<number | null>(null)
@@ -136,6 +140,7 @@ export function App() {
         if (!active) return
         setThemeLocal(settings.theme)
         setOfflineLock(settings.offlineLock)
+        setAiSettings(settings.ai)
         setRecentFiles(settings.recentFiles ?? [])
         setOfflineStats(stats)
         setMetrics(m)
@@ -251,6 +256,20 @@ export function App() {
     }
   }, [offlineLock, reportError])
 
+  const handleSaveAiSettings = useCallback(
+    async (next: AiSettings) => {
+      try {
+        const updated = await window.litheDesk.updateSettings({ ai: next })
+        setAiSettings(updated.ai)
+        const stats = await window.litheDesk.getOfflineStats()
+        setOfflineStats(stats)
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '保存 AI 模型设置失败。')
+      }
+    },
+    [reportError]
+  )
+
   const handleMarkdownChange = useCallback((nextMarkdown: string) => {
     setContent(nextMarkdown)
     setIsDirty(true)
@@ -265,6 +284,7 @@ export function App() {
       else if (command === 'save') void saveNow()
       else if (command === 'save-as') void handleSaveAs(content)
       else if (command === 'toggle-sidebar') setSidebarOpen((v) => !v)
+      else if (command === 'open-settings') setSettingsOpen(true)
     })
   }, [content, handleCreateDocument, handleOpenFile, handleOpenFolder, handleSaveAs, saveNow])
 
@@ -288,6 +308,9 @@ export function App() {
       } else if (event.key === '\\') {
         event.preventDefault()
         setSidebarOpen((v) => !v)
+      } else if (event.key === ',') {
+        event.preventDefault()
+        setSettingsOpen(true)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -311,6 +334,7 @@ export function App() {
         onToggleOutline={() => setOutlineOpen((v) => !v)}
         onCycleTheme={cycleTheme}
         onToggleOfflineLock={() => void handleToggleOfflineLock()}
+        onOpenSettings={() => setSettingsOpen(true)}
       />
 
       {errorMessage && (
@@ -346,13 +370,23 @@ export function App() {
             documentKey={documentKey}
             documentPath={documentPath}
             initialMarkdown={initialMarkdown}
+            aiSettings={aiSettings}
+            onOpenSettings={() => setSettingsOpen(true)}
             onEditorReady={setEditor}
             onMarkdownChange={handleMarkdownChange}
             onError={reportError}
           />
         </div>
 
-        {outlineOpen && <RightOutlinePane editor={editor} />}
+        {outlineOpen && (
+          <RightOutlinePane
+            editor={editor}
+            documentContent={content}
+            aiSettings={aiSettings}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onError={reportError}
+          />
+        )}
       </div>
 
       <StatusBar
@@ -360,6 +394,14 @@ export function App() {
         documentPath={documentPath}
         coldStartMs={metrics?.coldStartMs ?? null}
         lastSaveMs={lastSaveMs ?? metrics?.lastAtomicSaveMs ?? null}
+      />
+
+      <AiSettingsModal
+        open={settingsOpen}
+        aiSettings={aiSettings}
+        offlineLock={offlineLock}
+        onClose={() => setSettingsOpen(false)}
+        onSave={handleSaveAiSettings}
       />
     </div>
   )

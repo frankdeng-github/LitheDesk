@@ -1,12 +1,22 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { AppSettings } from '@shared/ipc'
+import type { AiSettings, AppSettings } from '@shared/ipc'
 import { PERFORMANCE_BUDGETS } from '@shared/metrics'
 import { writeFileAtomic } from './file-service'
 
 export interface WorkspaceMetadata {
   lastOpenedFile: string | null
   updatedAtMs: number
+}
+
+export const DEFAULT_AI_SETTINGS: AiSettings = {
+  provider: 'ollama',
+  ollamaBaseUrl: 'http://127.0.0.1:11434',
+  openaiBaseUrl: 'http://127.0.0.1:1234/v1',
+  apiKey: '',
+  model: '',
+  temperature: 0.3,
+  maxDocumentContextChars: 12000
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -17,7 +27,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   allowLan: true,
   autoSaveDebounceMs: PERFORMANCE_BUDGETS.autoSaveDebounceMs,
   lastWorkspacePath: null,
-  recentFiles: []
+  recentFiles: [],
+  ai: { ...DEFAULT_AI_SETTINGS }
 }
 
 function appStatePath(userDataDir: string): string {
@@ -37,10 +48,14 @@ export async function loadAppSettings(userDataDir: string): Promise<AppSettings>
       ...parsed,
       recentFiles: Array.isArray(parsed.recentFiles)
         ? parsed.recentFiles.filter((p): p is string => typeof p === 'string').slice(0, 20)
-        : []
+        : [],
+      ai: {
+        ...DEFAULT_AI_SETTINGS,
+        ...(parsed.ai && typeof parsed.ai === 'object' ? parsed.ai : {})
+      }
     }
   } catch {
-    return { ...DEFAULT_SETTINGS }
+    return { ...DEFAULT_SETTINGS, ai: { ...DEFAULT_AI_SETTINGS } }
   }
 }
 
@@ -58,7 +73,12 @@ export async function updateAppSettings(
   const current = await loadAppSettings(userDataDir)
   const next: AppSettings = {
     ...current,
-    ...patch
+    ...patch,
+    ai: {
+      ...DEFAULT_AI_SETTINGS,
+      ...current.ai,
+      ...(patch.ai && typeof patch.ai === 'object' ? patch.ai : {})
+    }
   }
   await saveAppSettings(userDataDir, next)
   return next

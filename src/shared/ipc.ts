@@ -16,7 +16,13 @@ export const IPC_CHANNELS = {
   GET_OFFLINE_STATS: 'offline:get-stats',
   REPORT_EDITOR_READY: 'metrics:report-editor-ready',
   GET_METRICS: 'metrics:get',
-  MENU_COMMAND: 'menu:command'
+  MENU_COMMAND: 'menu:command',
+  AI_PROBE_OLLAMA: 'ai:probe-ollama',
+  AI_LIST_MODELS: 'ai:list-models',
+  AI_TEST_CONNECTION: 'ai:test-connection',
+  AI_STREAM_START: 'ai:stream-start',
+  AI_STREAM_ABORT: 'ai:stream-abort',
+  AI_STREAM_EVENT: 'ai:stream-event'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
@@ -58,6 +64,67 @@ export interface SaveResult {
   error?: string
 }
 
+export type AiProviderMode = 'ollama' | 'openai-compatible'
+
+export interface AiSettings {
+  provider: AiProviderMode
+  ollamaBaseUrl: string
+  openaiBaseUrl: string
+  apiKey: string
+  model: string
+  temperature: number
+  maxDocumentContextChars: number
+}
+
+export interface AiModelInfo {
+  id: string
+  name: string
+  sizeBytes?: number
+  modifiedAt?: string
+}
+
+export interface AiProbeResult {
+  reachable: boolean
+  baseUrl: string
+  models: AiModelInfo[]
+  latencyMs: number
+  blockedByOfflineLock?: boolean
+  error?: string
+}
+
+export type AiRewriteAction =
+  | 'polish'
+  | 'concise'
+  | 'expand'
+  | 'proofread'
+  | 'formal'
+  | 'translate'
+  | 'custom'
+
+export interface AiChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  createdAtMs: number
+}
+
+export interface AiStreamStartRequest {
+  requestId: string
+  mode: 'rewrite' | 'chat'
+  messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>
+  overrideSettings?: Partial<AiSettings>
+}
+
+export interface AiStreamEvent {
+  requestId: string
+  kind: 'delta' | 'done' | 'aborted' | 'error'
+  delta?: string
+  fullText?: string
+  durationMs?: number
+  error?: string
+  blockedByOfflineLock?: boolean
+}
+
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system'
   fontSize: number
@@ -67,6 +134,7 @@ export interface AppSettings {
   autoSaveDebounceMs: number
   lastWorkspacePath: string | null
   recentFiles: string[]
+  ai: AiSettings
 }
 
 export interface OfflineGuardStats {
@@ -110,4 +178,10 @@ export interface LitheDeskApi {
   reportEditorReady: () => Promise<void>
   getMetrics: () => Promise<StartupMetrics>
   onMenuCommand: (callback: (command: MenuCommand) => void) => () => void
+  probeOllama: (baseUrl?: string) => Promise<AiProbeResult>
+  listAiModels: (overrideSettings?: Partial<AiSettings>) => Promise<AiProbeResult>
+  testAiConnection: (overrideSettings?: Partial<AiSettings>) => Promise<AiProbeResult>
+  startAiStream: (request: AiStreamStartRequest) => Promise<void>
+  abortAiStream: (requestId: string) => Promise<void>
+  onAiStreamEvent: (callback: (event: AiStreamEvent) => void) => () => void
 }

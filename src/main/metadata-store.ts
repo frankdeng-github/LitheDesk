@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_EDITOR_FONT_FAMILY, isEditorFontFamilyId } from '@shared/editor-fonts'
-import type { AiSettings, AppSettings, ExportSettings } from '@shared/ipc'
+import type { AiSettings, AppSettings, ExportSettings, UpdateSettings } from '@shared/ipc'
 import { PERFORMANCE_BUDGETS } from '@shared/metrics'
 import { writeFileAtomic } from './file-service'
 
@@ -27,6 +27,11 @@ export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
   includePageNumbers: true
 }
 
+export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = {
+  autoCheckOnStartup: true,
+  ignoredVersion: null
+}
+
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   fontFamily: DEFAULT_EDITOR_FONT_FAMILY,
@@ -39,7 +44,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   recentFiles: [],
   onboardingCompleted: false,
   ai: { ...DEFAULT_AI_SETTINGS },
-  export: { ...DEFAULT_EXPORT_SETTINGS }
+  export: { ...DEFAULT_EXPORT_SETTINGS },
+  update: { ...DEFAULT_UPDATE_SETTINGS }
 }
 
 function appStatePath(userDataDir: string): string {
@@ -70,13 +76,18 @@ export async function loadAppSettings(userDataDir: string): Promise<AppSettings>
       export: {
         ...DEFAULT_EXPORT_SETTINGS,
         ...(parsed.export && typeof parsed.export === 'object' ? parsed.export : {})
+      },
+      update: {
+        ...DEFAULT_UPDATE_SETTINGS,
+        ...(parsed.update && typeof parsed.update === 'object' ? parsed.update : {})
       }
     }
   } catch {
     return {
       ...DEFAULT_SETTINGS,
       ai: { ...DEFAULT_AI_SETTINGS },
-      export: { ...DEFAULT_EXPORT_SETTINGS }
+      export: { ...DEFAULT_EXPORT_SETTINGS },
+      update: { ...DEFAULT_UPDATE_SETTINGS }
     }
   }
 }
@@ -110,6 +121,11 @@ export async function updateAppSettings(
       ...DEFAULT_EXPORT_SETTINGS,
       ...current.export,
       ...(patch.export && typeof patch.export === 'object' ? patch.export : {})
+    },
+    update: {
+      ...DEFAULT_UPDATE_SETTINGS,
+      ...current.update,
+      ...(patch.update && typeof patch.update === 'object' ? patch.update : {})
     }
   }
   await saveAppSettings(userDataDir, next)

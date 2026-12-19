@@ -7,7 +7,10 @@ import {
   type AppSettings,
   type ExportOptions,
   type LitheDeskApi,
-  type MenuCommand
+  type MenuCommand,
+  type UpdateAssetInfo,
+  type UpdateCheckSource,
+  type UpdateDownloadProgressEvent
 } from '@shared/ipc'
 
 const api: LitheDeskApi = {
@@ -79,7 +82,30 @@ const api: LitheDeskApi = {
   exportDocx: (options: ExportOptions) =>
     ipcRenderer.invoke(IPC_CHANNELS.EXPORT_DOCX, options),
   exportPdf: (options: ExportOptions) =>
-    ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PDF, options)
+    ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PDF, options),
+  getAppVersion: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_GET_VERSION),
+  checkForUpdates: (source: UpdateCheckSource) =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_CHECK, source),
+  downloadUpdateAsset: (asset: UpdateAssetInfo) =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DOWNLOAD_START, asset),
+  abortUpdateDownload: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_DOWNLOAD_ABORT),
+  onUpdateDownloadProgress: (callback: (event: UpdateDownloadProgressEvent) => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: UpdateDownloadProgressEvent
+    ) => {
+      callback(payload)
+    }
+    ipcRenderer.on(IPC_CHANNELS.UPDATE_DOWNLOAD_PROGRESS, listener)
+    return () => {
+      ipcRenderer.removeListener(IPC_CHANNELS.UPDATE_DOWNLOAD_PROGRESS, listener)
+    }
+  },
+  openUpdateReleasePage: (url?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_OPEN_RELEASE_PAGE, url),
+  revealDownloadedUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_REVEAL_DOWNLOADED),
+  launchDownloadedInstaller: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_LAUNCH_INSTALLER)
 }
 
 contextBridge.exposeInMainWorld('litheDesk', api)

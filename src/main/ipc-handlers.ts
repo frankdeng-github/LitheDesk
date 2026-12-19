@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { dialog, ipcMain, type BrowserWindow } from 'electron'
+import { app, dialog, ipcMain, shell, type BrowserWindow } from 'electron'
 import {
   IPC_CHANNELS,
   type AiSettings,
@@ -10,8 +10,11 @@ import {
   type ExportOptions,
   type ExportResult,
   type SaveResult,
-  type StartupMetrics
+  type StartupMetrics,
+  type UpdateAssetInfo,
+  type UpdateCheckSource
 } from '@shared/ipc'
+import { RELEASES_PAGE_URL, isTrustedUpdateUrl } from '@shared/update-policy'
 import type { AiService } from './ai-service'
 import { exportToDocx, exportToPdf } from './export-service'
 import {
@@ -30,6 +33,7 @@ import {
 } from './metadata-store'
 import type { OfflineGuardController } from './offline-guard'
 import type { ReferenceManager } from './reference-service'
+import type { UpdateService } from './update-service'
 import {
   createDocument,
   openFolderDialog,
@@ -48,6 +52,7 @@ export interface IpcHandlersContext {
   offlineGuard: OfflineGuardController
   aiService: AiService
   referenceManager: ReferenceManager
+  updateService: UpdateService
   allowedAssetRoots: Set<string>
   metrics: StartupMetrics
   onEditorReady: () => void
@@ -94,6 +99,7 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
     offlineGuard,
     aiService,
     referenceManager,
+    updateService,
     allowedAssetRoots,
     metrics
   } = ctx
@@ -434,4 +440,52 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
       return exportToPdf(options.markdown, options, outPath, bundledFontsDir)
     }
   )
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_GET_VERSION, () => {
+    return updateService.getCurrentVersion()
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_CHECK, async (_event, source: UpdateCheckSource) => {
+    return updateService.checkForUpdates(source === 'manual' ? 'manual' : 'auto')
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.UPDATE_DOWNLOAD_START,
+    async (_event, asset: UpdateAssetInfo) => {
+      return updateService.downloadAsset(asset)
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_DOWNLOAD_ABORT, () => {
+    updateService.abortDownload()
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_OPEN_RELEASE_PAGE, async (_event, url?: string) => {
+    const target = typeof url === 'string' && isTrustedUpdateUrl(url) ? url : RELEASES_PAGE_URL
+    await shell.openExternal(target)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_REVEAL_DOWNLOADED, () => {
+    const last = updateService.getLastDownloaded()
+    if (!last) return false
+    shell.showItemInFolder(last.path)
+    return true
+  })
+
+  ipcMain.handle(IPC_CHANNELS.UPDATE_LAUNCH_INSTALLER, async () => {
+    const last = updateService.getLastDownloaded()
+    if (!last) {
+      return { ok: false, error: '未找到已下载的安装包。' }
+    }
+    if (last.kind !== 'win-nsis') {
+      shell.showItemInFolder(last.path)
+      return { ok: false, error: '当前系统请使用升级命令或打开下载目录手动安装。' }
+    }
+    const openError = await shell.openPath(last.path)
+    if (openError) {
+      return { ok: false, error: openError }
+    }
+    setTimeout(() => app.quit(), 300)
+    return { ok: true }
+  })
 }

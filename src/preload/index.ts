@@ -24,8 +24,9 @@ const api: LitheDeskApi = {
     ipcRenderer.invoke(IPC_CHANNELS.SAVE_DOCUMENT, filePath, content),
   saveDocumentAs: (content: string, suggestedName?: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.SAVE_DOCUMENT_AS, content, suggestedName),
-  saveDraft: (filePath: string, content: string) =>
-    ipcRenderer.invoke(IPC_CHANNELS.SAVE_DRAFT, filePath, content),
+  saveDraft: (filePath: string, content: string, title?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.SAVE_DRAFT, filePath, content, title),
+  loadDraft: (filePath: string) => ipcRenderer.invoke(IPC_CHANNELS.LOAD_DRAFT, filePath),
   clearDraft: (filePath: string) => ipcRenderer.invoke(IPC_CHANNELS.CLEAR_DRAFT, filePath),
   importImage: (documentPath: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.IMPORT_IMAGE, documentPath),

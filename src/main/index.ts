@@ -1,8 +1,9 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, Menu } from 'electron'
 import { IPC_CHANNELS, type MenuCommand, type StartupMetrics } from '@shared/ipc'
 import { createAiService, type AiService } from './ai-service'
+import { buildAppMenu } from './app-menu'
 import { registerAssetProtocol, registerAssetSchemePrivileged } from './asset-protocol'
 import { registerIpcHandlers } from './ipc-handlers'
 import { loadAppSettings } from './metadata-store'
@@ -32,49 +33,6 @@ const metrics: StartupMetrics = {
 function sendMenuCommand(command: MenuCommand): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
   mainWindow.webContents.send(IPC_CHANNELS.MENU_COMMAND, command)
-}
-
-function buildAppMenu(): Menu {
-  const template: MenuItemConstructorOptions[] = [
-    {
-      label: 'File',
-      submenu: [
-        { label: 'New Document', accelerator: 'CmdOrCtrl+N', click: () => sendMenuCommand('new-document') },
-        { label: 'Open File...', accelerator: 'CmdOrCtrl+O', click: () => sendMenuCommand('open-file') },
-        { label: 'Open Folder...', accelerator: 'CmdOrCtrl+Shift+O', click: () => sendMenuCommand('open-folder') },
-        { type: 'separator' },
-        { label: 'Save', accelerator: 'CmdOrCtrl+S', click: () => sendMenuCommand('save') },
-        { label: 'Save As...', accelerator: 'CmdOrCtrl+Shift+S', click: () => sendMenuCommand('save-as') },
-        { type: 'separator' },
-        { role: 'quit' }
-      ]
-    },
-    {
-      label: 'Edit',
-      submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
-        { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
-        { role: 'selectAll' }
-      ]
-    },
-    {
-      label: 'View',
-      submenu: [
-        { label: 'Toggle Sidebar', accelerator: 'CmdOrCtrl+B', click: () => sendMenuCommand('toggle-sidebar') },
-        { label: 'Source Mode', accelerator: 'CmdOrCtrl+/', click: () => sendMenuCommand('toggle-source-mode') },
-        { label: 'Focus Mode', accelerator: 'F8', click: () => sendMenuCommand('toggle-focus-mode') },
-        { label: 'Typewriter Mode', accelerator: 'F9', click: () => sendMenuCommand('toggle-typewriter-mode') },
-        { type: 'separator' },
-        { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: () => sendMenuCommand('open-settings') }
-      ]
-    }
-  ]
-
-  return Menu.buildFromTemplate(template)
 }
 
 function isAllowedRendererNavigation(targetUrl: string): boolean {
@@ -201,7 +159,7 @@ app.whenReady().then(async () => {
     }
   })
 
-  Menu.setApplicationMenu(buildAppMenu())
+  Menu.setApplicationMenu(buildAppMenu(sendMenuCommand))
   mainWindow = createWindow()
 
   app.on('activate', () => {

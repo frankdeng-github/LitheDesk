@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/react'
+import {
+  DEFAULT_EDITOR_FONT_FAMILY,
+  getEditorFontPreset,
+  type EditorFontFamilyId
+} from '@shared/editor-fonts'
 import type {
   AiSettings,
   DocumentPayload,
   ExportSettings,
   OfflineGuardStats,
   ReferenceDocSummary,
+  SaveResult,
   StartupMetrics,
   WorkspaceEntry
 } from '@shared/ipc'
@@ -13,6 +19,7 @@ import { countChineseDocumentStats } from '@shared/word-count'
 import { AiSettingsModal } from './components/AiSettingsModal'
 import { EditorCanvas } from './components/EditorCanvas'
 import { ExportModal } from './components/ExportModal'
+import { NewDocumentGuardModal } from './components/NewDocumentGuardModal'
 import { OnboardingModal } from './components/OnboardingModal'
 import { RightOutlinePane } from './components/RightOutlinePane'
 import { Sidebar } from './components/Sidebar'
@@ -53,17 +60,24 @@ export function App() {
   const [isDirty, setIsDirty] = useState(false)
 
   const [offlineLock, setOfflineLock] = useState(true)
+  const [fontFamily, setFontFamily] = useState<EditorFontFamilyId>(DEFAULT_EDITOR_FONT_FAMILY)
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
   const [exportSettings, setExportSettings] = useState<ExportSettings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [newDocGuardOpen, setNewDocGuardOpen] = useState(false)
   const [references, setReferences] = useState<ReferenceDocSummary[]>([])
   const [referencesBusy, setReferencesBusy] = useState(false)
   const [offlineStats, setOfflineStats] = useState<OfflineGuardStats | null>(null)
   const [metrics, setMetrics] = useState<StartupMetrics | null>(null)
   const [lastSaveMs, setLastSaveMs] = useState<number | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [infoNotice, setInfoNotice] = useState<{
+    message: string
+    actionLabel?: string
+    onAction?: () => void
+  } | null>(null)
 
   const { resolvedTheme, setThemeLocal, toggleTheme } = useTheme('system')
   const docCounterRef = useRef(0)
@@ -95,11 +109,18 @@ export function App() {
   }, [])
 
   const handleSaveAs = useCallback(
-    async (text: string) => {
+    async (text: string): Promise<SaveResult | null> => {
+      const wasUntitled = !documentPath
       const result = await window.litheDesk.saveDocumentAs(text, fileName)
-      if (!result) return
+      if (!result) return null
       if (result.ok) {
         handleSaved(result.path, result.durationMs)
+        setRecentFiles((prev) =>
+          [result.path, ...prev.filter((p) => p !== result.path)].slice(0, 10)
+        )
+        if (wasUntitled) {
+          void window.litheDesk.clearDraft('__untitled__').catch(() => {})
+        }
         if (workspacePath) {
           const updatedTree = await window.litheDesk.getWorkspaceTree(workspacePath)
           setTree(updatedTree)
@@ -107,19 +128,33 @@ export function App() {
       } else {
         reportError(result.error || '另存为失败，请重试。')
       }
+      return result
     },
-    [fileName, handleSaved, reportError, workspacePath]
+    [documentPath, fileName, handleSaved, reportError, workspacePath]
   )
 
-  const { saveStatus, saveNow } = useAutoSave({
+  const handleSaveAsVoid = useCallback(
+    async (text: string): Promise<void> => {
+      await handleSaveAs(text)
+    },
+    [handleSaveAs]
+  )
+
+  const { saveStatus, saveNow, flushPendingSave, markDraftSaved } = useAutoSave({
     documentPath,
     content,
     isDirty,
-    debounceMs: 1500,
+    title: fileName,
+    debounceMs: 800,
     onSaved: handleSaved,
     onError: reportError,
-    onRequestSaveAs: handleSaveAs
+    onRequestSaveAs: handleSaveAsVoid
   })
+
+  useEffect(() => {
+    const preset = getEditorFontPreset(fontFamily)
+    document.documentElement.style.setProperty('--editor-font-family', preset.cssFamily)
+  }, [fontFamily])
 
   const refreshTree = useCallback(
     async (folderPath: string | null) => {
@@ -141,14 +176,16 @@ export function App() {
     let active = true
     const init = async () => {
       try {
-        const [settings, stats, m, refs] = await Promise.all([
+        const [settings, stats, m, refs, untitledDraft] = await Promise.all([
           window.litheDesk.getSettings(),
           window.litheDesk.getOfflineStats(),
           window.litheDesk.getMetrics(),
-          window.litheDesk.listReferences()
+          window.litheDesk.listReferences(),
+          window.litheDesk.loadDraft('__untitled__').catch(() => null)
         ])
         if (!active) return
         setThemeLocal(settings.theme)
+        setFontFamily(getEditorFontPreset(settings.fontFamily).id)
         setOfflineLock(settings.offlineLock)
         setAiSettings(settings.ai)
         setExportSettings(settings.export)
@@ -156,6 +193,24 @@ export function App() {
         setOfflineStats(stats)
         setMetrics(m)
         setReferences(refs)
+        if (untitledDraft && untitledDraft.content.trim().length > 0) {
+          const restoredName = untitledDraft.title || DEFAULT_UNTITLED_NAME
+          docCounterRef.current += 1
+          setDocumentKey(`draft-${docCounterRef.current}`)
+          setDocumentPath(null)
+          setFileName(restoredName)
+          setInitialMarkdown(untitledDraft.content)
+          setContent(untitledDraft.content)
+          setIsDirty(true)
+          markDraftSaved()
+          setInfoNotice({
+            message: `已自动恢复上次未命名的暂存草稿「${restoredName}」，按 Ctrl+S 可存为正式文件。`,
+            actionLabel: '立即保存',
+            onAction: () => {
+              void saveNow()
+            }
+          })
+        }
         if (settings.onboardingCompleted === false) {
           setOnboardingOpen(true)
         }
@@ -200,6 +255,7 @@ export function App() {
 
   const handleOpenFile = useCallback(async () => {
     try {
+      await flushPendingSave()
       const payload = await window.litheDesk.openSingleFile()
       if (!payload) return
       applyDocumentPayload(payload)
@@ -207,41 +263,118 @@ export function App() {
     } catch (err) {
       reportError(err instanceof Error ? err.message : '打开文件失败。')
     }
-  }, [applyDocumentPayload, reportError])
+  }, [applyDocumentPayload, flushPendingSave, reportError])
 
   const handleSelectFile = useCallback(
     async (filePath: string) => {
       try {
+        await flushPendingSave()
         const payload = await window.litheDesk.readDocument(filePath)
         applyDocumentPayload(payload)
+        setInfoNotice(null)
         setRecentFiles((prev) => [payload.path, ...prev.filter((p) => p !== payload.path)].slice(0, 10))
       } catch (err) {
         reportError(err instanceof Error ? err.message : '读取文档失败。')
       }
     },
-    [applyDocumentPayload, reportError]
+    [applyDocumentPayload, flushPendingSave, reportError]
+  )
+
+  const handleChangeFontFamily = useCallback(
+    (next: EditorFontFamilyId) => {
+      setFontFamily(next)
+      void window.litheDesk.updateSettings({ fontFamily: next }).catch((err) => {
+        reportError(err instanceof Error ? err.message : '保存字体设置失败。')
+      })
+    },
+    [reportError]
+  )
+
+  const createFreshDocument = useCallback(
+    async (
+      prevPath: string | null,
+      prevName: string | null,
+      opts?: { discardedUntitled?: boolean }
+    ) => {
+      let createdName: string | null = null
+      if (!workspacePath) {
+        docCounterRef.current += 1
+        setDocumentKey(`untitled-${docCounterRef.current}`)
+        setDocumentPath(null)
+        setFileName(DEFAULT_UNTITLED_NAME)
+        setInitialMarkdown('')
+        setContent('')
+        setIsDirty(false)
+        void window.litheDesk.clearDraft('__untitled__').catch(() => {})
+      } else {
+        try {
+          const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+          const payload = await window.litheDesk.createDocument(workspacePath, `新建文档-${stamp}.md`)
+          createdName = payload.name
+          applyDocumentPayload(payload)
+          setRecentFiles((prev) =>
+            [payload.path, ...prev.filter((p) => p !== payload.path)].slice(0, 10)
+          )
+          await refreshTree(workspacePath)
+        } catch (err) {
+          reportError(err instanceof Error ? err.message : '新建文档失败。')
+          return
+        }
+      }
+
+      if (prevPath && prevName) {
+        setInfoNotice({
+          message: `已新建文档。上一篇「${prevName}」已自动保存在 ${prevPath}，可在左侧文件栏或「最近文件」中随时找回。`,
+          actionLabel: '回到上一篇',
+          onAction: () => {
+            void handleSelectFile(prevPath)
+          }
+        })
+      } else if (opts?.discardedUntitled && prevName) {
+        setInfoNotice({
+          message: `已新建空白文档（未保存草稿「${prevName}」已清空）。`
+        })
+      } else if (createdName) {
+        setInfoNotice({
+          message: `已在工作区新建「${createdName}」，打字时会自动保存。`
+        })
+      }
+    },
+    [applyDocumentPayload, handleSelectFile, refreshTree, reportError, workspacePath]
   )
 
   const handleCreateDocument = useCallback(async () => {
-    if (!workspacePath) {
-      docCounterRef.current += 1
-      setDocumentKey(`untitled-${docCounterRef.current}`)
-      setDocumentPath(null)
-      setFileName(DEFAULT_UNTITLED_NAME)
-      setInitialMarkdown('')
-      setContent('')
-      setIsDirty(false)
+    if (!documentPath && content.trim().length > 0) {
+      setNewDocGuardOpen(true)
       return
     }
-    try {
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-      const payload = await window.litheDesk.createDocument(workspacePath, `新建文档-${stamp}.md`)
-      applyDocumentPayload(payload)
-      await refreshTree(workspacePath)
-    } catch (err) {
-      reportError(err instanceof Error ? err.message : '新建文档失败。')
+    if (documentPath) {
+      const ok = await flushPendingSave()
+      if (!ok) return
+      setRecentFiles((prev) =>
+        [documentPath, ...prev.filter((p) => p !== documentPath)].slice(0, 10)
+      )
+      await createFreshDocument(documentPath, fileName)
+      return
     }
-  }, [applyDocumentPayload, refreshTree, reportError, workspacePath])
+    await createFreshDocument(null, null)
+  }, [content, createFreshDocument, documentPath, fileName, flushPendingSave])
+
+  const handleSaveAndCreateNew = useCallback(async () => {
+    setNewDocGuardOpen(false)
+    const prevName = fileName
+    const saved = await handleSaveAs(content)
+    if (!saved || !saved.ok) {
+      return
+    }
+    await createFreshDocument(saved.path, getBaseName(saved.path) || prevName)
+  }, [content, createFreshDocument, fileName, handleSaveAs])
+
+  const handleDiscardAndCreateNew = useCallback(async () => {
+    setNewDocGuardOpen(false)
+    const prevName = fileName
+    await createFreshDocument(null, prevName, { discardedUntitled: true })
+  }, [createFreshDocument, fileName])
 
   const handleRenameDocument = useCallback(
     async (newName: string) => {
@@ -416,6 +549,8 @@ export function App() {
       else if (command === 'save') void saveNow()
       else if (command === 'save-as') void handleSaveAs(content)
       else if (command === 'toggle-sidebar') setSidebarOpen((v) => !v)
+      else if (command === 'toggle-outline') setOutlineOpen((v) => !v)
+      else if (command === 'open-export') setExportOpen(true)
       else if (command === 'open-settings') setSettingsOpen(true)
     })
   }, [content, handleCreateDocument, handleOpenFile, handleOpenFolder, handleSaveAs, saveNow])
@@ -440,6 +575,9 @@ export function App() {
       } else if (event.key === '\\') {
         event.preventDefault()
         setSidebarOpen((v) => !v)
+      } else if (key === 'b' && event.shiftKey) {
+        event.preventDefault()
+        setOutlineOpen((v) => !v)
       } else if (event.key === ',') {
         event.preventDefault()
         setSettingsOpen(true)
@@ -458,6 +596,7 @@ export function App() {
     <div className="app-shell">
       <TitleBar
         fileName={fileName}
+        documentPath={documentPath}
         isDirty={isDirty}
         saveStatus={saveStatus}
         sidebarOpen={sidebarOpen}
@@ -471,6 +610,7 @@ export function App() {
         onToggleOfflineLock={() => void handleToggleOfflineLock()}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenExport={() => setExportOpen(true)}
+        onSaveNow={() => void saveNow()}
         onRenameDocument={(newName) => void handleRenameDocument(newName)}
       />
 
@@ -484,6 +624,34 @@ export function App() {
           >
             关闭
           </button>
+        </div>
+      )}
+
+      {infoNotice && (
+        <div className="info-banner" role="status" aria-live="polite">
+          <span>{infoNotice.message}</span>
+          <div className="info-banner-actions">
+            {infoNotice.actionLabel && infoNotice.onAction && (
+              <button
+                type="button"
+                className="info-banner-action"
+                onClick={() => {
+                  const action = infoNotice.onAction
+                  setInfoNotice(null)
+                  action?.()
+                }}
+              >
+                {infoNotice.actionLabel}
+              </button>
+            )}
+            <button
+              type="button"
+              className="info-banner-close"
+              onClick={() => setInfoNotice(null)}
+            >
+              关闭
+            </button>
+          </div>
         </div>
       )}
 
@@ -508,7 +676,12 @@ export function App() {
         )}
 
         <div className="center-column">
-          <Toolbar editor={editor} onInsertImage={() => void handleInsertImage()} />
+          <Toolbar
+            editor={editor}
+            fontFamily={fontFamily}
+            onChangeFontFamily={handleChangeFontFamily}
+            onInsertImage={() => void handleInsertImage()}
+          />
           <EditorCanvas
             documentKey={documentKey}
             documentPath={documentPath}
@@ -568,6 +741,14 @@ export function App() {
         exportSettings={exportSettings}
         onClose={() => setExportOpen(false)}
         onError={reportError}
+      />
+
+      <NewDocumentGuardModal
+        open={newDocGuardOpen}
+        fileName={fileName}
+        onSaveAndCreate={() => void handleSaveAndCreateNew()}
+        onDiscardAndCreate={() => void handleDiscardAndCreateNew()}
+        onCancel={() => setNewDocGuardOpen(false)}
       />
     </div>
   )

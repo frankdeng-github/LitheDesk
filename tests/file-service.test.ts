@@ -59,6 +59,20 @@ describe('file-service', () => {
     expect(await loadDraft(draftsDir, key)).toBeNull()
   })
 
+  it('preserves optional title for untitled draft recovery', async () => {
+    const draftsDir = makeTempDir()
+    await saveDraft(draftsDir, '__untitled__', '未命名草稿进度', '工作周报.md')
+
+    const loaded = await loadDraft(draftsDir, '__untitled__')
+    expect(loaded).not.toBeNull()
+    expect(loaded?.content).toBe('未命名草稿进度')
+    expect(loaded?.title).toBe('工作周报.md')
+    expect(typeof loaded?.savedAtMs).toBe('number')
+
+    await clearDraft(draftsDir, '__untitled__')
+    expect(await loadDraft(draftsDir, '__untitled__')).toBeNull()
+  })
+
   it('archives imported images into assets/<doc-slug>/ and returns a relative POSIX path', async () => {
     const dir = makeTempDir()
     const docPath = path.join(dir, '季度报告.md')

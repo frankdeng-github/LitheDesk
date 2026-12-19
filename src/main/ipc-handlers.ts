@@ -1,16 +1,19 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { ipcMain, type BrowserWindow } from 'electron'
+import { dialog, ipcMain, type BrowserWindow } from 'electron'
 import {
   IPC_CHANNELS,
   type AiSettings,
   type AiStreamStartRequest,
   type AppSettings,
   type DocumentPayload,
+  type ExportOptions,
+  type ExportResult,
   type SaveResult,
   type StartupMetrics
 } from '@shared/ipc'
 import type { AiService } from './ai-service'
+import { exportToDocx, exportToPdf } from './export-service'
 import {
   clearDraft,
   importImageAsset,
@@ -18,6 +21,7 @@ import {
   saveDraft,
   writeFileAtomic
 } from './file-service'
+import { detectSystemFonts } from './font-service'
 import {
   loadAppSettings,
   recordRecentFile,
@@ -25,6 +29,7 @@ import {
   updateAppSettings
 } from './metadata-store'
 import type { OfflineGuardController } from './offline-guard'
+import type { ReferenceManager } from './reference-service'
 import {
   createDocument,
   openFolderDialog,
@@ -38,9 +43,11 @@ import {
 export interface IpcHandlersContext {
   userDataDir: string
   draftsDir: string
+  bundledFontsDir?: string
   getMainWindow: () => BrowserWindow | null
   offlineGuard: OfflineGuardController
   aiService: AiService
+  referenceManager: ReferenceManager
   allowedAssetRoots: Set<string>
   metrics: StartupMetrics
   onEditorReady: () => void
@@ -78,9 +85,11 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
   const {
     userDataDir,
     draftsDir,
+    bundledFontsDir,
     getMainWindow,
     offlineGuard,
     aiService,
+    referenceManager,
     allowedAssetRoots,
     metrics
   } = ctx
@@ -317,4 +326,104 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
   ipcMain.handle(IPC_CHANNELS.AI_STREAM_ABORT, (_event, requestId: string) => {
     aiService.abortStream(requestId)
   })
+
+  ipcMain.handle(IPC_CHANNELS.REF_ADD_FILES, async () => {
+    const win = getMainWindow()
+    const options: Electron.OpenDialogOptions = {
+      title: '添加参考资料',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '参考文档', extensions: ['docx', 'pdf', 'txt', 'md'] }
+      ]
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) {
+      return referenceManager.list()
+    }
+    return referenceManager.addPaths(result.filePaths)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.REF_ADD_PATHS, async (_event, paths: string[]) => {
+    if (!Array.isArray(paths) || paths.length === 0) {
+      return referenceManager.list()
+    }
+    return referenceManager.addPaths(paths)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.REF_LIST, () => {
+    return referenceManager.list()
+  })
+
+  ipcMain.handle(IPC_CHANNELS.REF_TOGGLE, (_event, refId: string, enabled: boolean) => {
+    return referenceManager.toggle(refId, Boolean(enabled))
+  })
+
+  ipcMain.handle(IPC_CHANNELS.REF_REMOVE, (_event, refId: string) => {
+    return referenceManager.remove(refId)
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.REF_RETRIEVE,
+    (_event, query: string, budgetChars?: number) => {
+      return referenceManager.retrieve(query ?? '', budgetChars)
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.EXPORT_DETECT_FONTS, async () => {
+    return detectSystemFonts(bundledFontsDir)
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXPORT_DOCX,
+    async (_event, options: ExportOptions): Promise<ExportResult> => {
+      const win = getMainWindow()
+      const baseName = (options.suggestedFileName || options.title || 'document').replace(
+        /\.(md|markdown|docx|pdf)$/i,
+        ''
+      )
+      const saveOptions: Electron.SaveDialogOptions = {
+        title: '导出 Word 文档 (.docx)',
+        defaultPath: `${baseName}.docx`,
+        filters: [{ name: 'Word 文档', extensions: ['docx'] }]
+      }
+      const result = win
+        ? await dialog.showSaveDialog(win, saveOptions)
+        : await dialog.showSaveDialog(saveOptions)
+      if (result.canceled || !result.filePath) {
+        return { ok: false, canceled: true, format: 'docx', durationMs: 0 }
+      }
+      const outPath = result.filePath.toLowerCase().endsWith('.docx')
+        ? result.filePath
+        : `${result.filePath}.docx`
+      return exportToDocx(options.markdown, options, outPath)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.EXPORT_PDF,
+    async (_event, options: ExportOptions): Promise<ExportResult> => {
+      const win = getMainWindow()
+      const baseName = (options.suggestedFileName || options.title || 'document').replace(
+        /\.(md|markdown|docx|pdf)$/i,
+        ''
+      )
+      const saveOptions: Electron.SaveDialogOptions = {
+        title: '导出 PDF 文档 (.pdf)',
+        defaultPath: `${baseName}.pdf`,
+        filters: [{ name: 'PDF 文档', extensions: ['pdf'] }]
+      }
+      const result = win
+        ? await dialog.showSaveDialog(win, saveOptions)
+        : await dialog.showSaveDialog(saveOptions)
+      if (result.canceled || !result.filePath) {
+        return { ok: false, canceled: true, format: 'pdf', durationMs: 0 }
+      }
+      const outPath = result.filePath.toLowerCase().endsWith('.pdf')
+        ? result.filePath
+        : `${result.filePath}.pdf`
+      return exportToPdf(options.markdown, options, outPath, bundledFontsDir)
+    }
+  )
 }

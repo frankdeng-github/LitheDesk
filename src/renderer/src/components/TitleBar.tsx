@@ -1,4 +1,5 @@
 import {
+  Download,
   Monitor,
   Moon,
   PanelLeft,
@@ -26,6 +27,7 @@ interface TitleBarProps {
   onCycleTheme: () => void
   onToggleOfflineLock: () => void
   onOpenSettings: () => void
+  onOpenExport: () => void
 }
 
 const THEME_LABELS: Record<ThemeMode, string> = {
@@ -47,7 +49,8 @@ export function TitleBar({
   onToggleOutline,
   onCycleTheme,
   onToggleOfflineLock,
-  onOpenSettings
+  onOpenSettings,
+  onOpenExport
 }: TitleBarProps) {
   const blockedCount = offlineStats?.blockedCount ?? 0
   const lockTooltip = offlineLock
@@ -82,6 +85,17 @@ export function TitleBar({
       </div>
 
       <div className="titlebar-right">
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={onOpenExport}
+          title="导出 Word / PDF (Ctrl+Shift+E)"
+          aria-label="导出文档"
+        >
+          <Download size={14} />
+          <span>导出</span>
+        </button>
+
         <button
           type="button"
           className="icon-btn"

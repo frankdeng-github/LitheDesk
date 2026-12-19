@@ -7,6 +7,7 @@ import { registerAssetProtocol, registerAssetSchemePrivileged } from './asset-pr
 import { registerIpcHandlers } from './ipc-handlers'
 import { loadAppSettings } from './metadata-store'
 import { installOfflineGuard } from './offline-guard'
+import { createReferenceManager } from './reference-service'
 
 const mainStartEpochMs = Date.now()
 
@@ -177,14 +178,18 @@ app.whenReady().then(async () => {
   const offlineGuard = installOfflineGuard(settings.offlineLock, settings.allowLan)
   const aiService = createAiService({ checkUrl: (url) => offlineGuard.checkUrl(url) })
   activeAiService = aiService
+  const referenceManager = createReferenceManager()
+  const bundledFontsDir = path.join(app.getAppPath(), 'resources', 'fonts')
   registerAssetProtocol(() => Array.from(allowedAssetRoots))
 
   registerIpcHandlers({
     userDataDir,
     draftsDir,
+    bundledFontsDir,
     getMainWindow: () => mainWindow,
     offlineGuard,
     aiService,
+    referenceManager,
     allowedAssetRoots,
     metrics,
     onEditorReady: () => {

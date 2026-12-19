@@ -1,4 +1,4 @@
-import type { AiChatMessage, AiRewriteAction } from './ipc'
+import type { AiChatMessage, AiRewriteAction, RetrievedExcerpt } from './ipc'
 
 export interface RewritePreset {
   action: Exclude<AiRewriteAction, 'custom'>
@@ -80,7 +80,8 @@ export function buildChatMessages(
   history: AiChatMessage[],
   userInput: string,
   documentContext: string,
-  maxContextChars: number
+  maxContextChars: number,
+  referenceExcerpts?: RetrievedExcerpt[]
 ): BuiltChatMessages {
   const safeLimit = Math.max(0, Math.floor(maxContextChars))
   const totalDocChars = documentContext.length
@@ -96,6 +97,18 @@ export function buildChatMessages(
       ? `（文档共 ${totalDocChars} 字，已按上限截取前 ${includedChars} 字）`
       : `（文档共 ${totalDocChars} 字）`
     systemParts.push(`当前文档上下文${note}：\n\n${includedContext}`)
+  }
+
+  if (referenceExcerpts && referenceExcerpts.length > 0) {
+    const formattedRefs = referenceExcerpts
+      .map((excerpt, idx) => {
+        const location = excerpt.pageOrSection ? `（${excerpt.pageOrSection}）` : ''
+        return `[参考资料 ${idx + 1}：${excerpt.fileName}]${location}\n${excerpt.text}`
+      })
+      .join('\n\n')
+    systemParts.push(
+      `引用以下参考资料时，请在回答中注明来源编号（如 [参考资料 1：文件名]）：\n\n${formattedRefs}`
+    )
   }
 
   const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [

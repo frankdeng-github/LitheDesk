@@ -1,10 +1,11 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import {
   IPC_CHANNELS,
   type AiSettings,
   type AiStreamEvent,
   type AiStreamStartRequest,
   type AppSettings,
+  type ExportOptions,
   type LitheDeskApi,
   type MenuCommand
 } from '@shared/ipc'
@@ -62,7 +63,22 @@ const api: LitheDeskApi = {
     return () => {
       ipcRenderer.removeListener(IPC_CHANNELS.AI_STREAM_EVENT, listener)
     }
-  }
+  },
+  getPathForFile: (file: File) => webUtils.getPathForFile(file),
+  addReferenceFiles: () => ipcRenderer.invoke(IPC_CHANNELS.REF_ADD_FILES),
+  addReferencePaths: (paths: string[]) =>
+    ipcRenderer.invoke(IPC_CHANNELS.REF_ADD_PATHS, paths),
+  listReferences: () => ipcRenderer.invoke(IPC_CHANNELS.REF_LIST),
+  toggleReference: (refId: string, enabled: boolean) =>
+    ipcRenderer.invoke(IPC_CHANNELS.REF_TOGGLE, refId, enabled),
+  removeReference: (refId: string) => ipcRenderer.invoke(IPC_CHANNELS.REF_REMOVE, refId),
+  retrieveReferences: (query: string, budgetChars?: number) =>
+    ipcRenderer.invoke(IPC_CHANNELS.REF_RETRIEVE, query, budgetChars),
+  detectExportFonts: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_DETECT_FONTS),
+  exportDocx: (options: ExportOptions) =>
+    ipcRenderer.invoke(IPC_CHANNELS.EXPORT_DOCX, options),
+  exportPdf: (options: ExportOptions) =>
+    ipcRenderer.invoke(IPC_CHANNELS.EXPORT_PDF, options)
 }
 
 contextBridge.exposeInMainWorld('litheDesk', api)

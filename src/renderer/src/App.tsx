@@ -3,13 +3,16 @@ import type { Editor } from '@tiptap/react'
 import type {
   AiSettings,
   DocumentPayload,
+  ExportSettings,
   OfflineGuardStats,
+  ReferenceDocSummary,
   StartupMetrics,
   WorkspaceEntry
 } from '@shared/ipc'
 import { countChineseDocumentStats } from '@shared/word-count'
 import { AiSettingsModal } from './components/AiSettingsModal'
 import { EditorCanvas } from './components/EditorCanvas'
+import { ExportModal } from './components/ExportModal'
 import { RightOutlinePane } from './components/RightOutlinePane'
 import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
@@ -50,7 +53,11 @@ export function App() {
 
   const [offlineLock, setOfflineLock] = useState(true)
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
+  const [exportSettings, setExportSettings] = useState<ExportSettings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [references, setReferences] = useState<ReferenceDocSummary[]>([])
+  const [referencesBusy, setReferencesBusy] = useState(false)
   const [offlineStats, setOfflineStats] = useState<OfflineGuardStats | null>(null)
   const [metrics, setMetrics] = useState<StartupMetrics | null>(null)
   const [lastSaveMs, setLastSaveMs] = useState<number | null>(null)
@@ -132,18 +139,21 @@ export function App() {
     let active = true
     const init = async () => {
       try {
-        const [settings, stats, m] = await Promise.all([
+        const [settings, stats, m, refs] = await Promise.all([
           window.litheDesk.getSettings(),
           window.litheDesk.getOfflineStats(),
-          window.litheDesk.getMetrics()
+          window.litheDesk.getMetrics(),
+          window.litheDesk.listReferences()
         ])
         if (!active) return
         setThemeLocal(settings.theme)
         setOfflineLock(settings.offlineLock)
         setAiSettings(settings.ai)
+        setExportSettings(settings.export)
         setRecentFiles(settings.recentFiles ?? [])
         setOfflineStats(stats)
         setMetrics(m)
+        setReferences(refs)
         if (settings.lastWorkspacePath) {
           setWorkspacePath(settings.lastWorkspacePath)
           void refreshTree(settings.lastWorkspacePath)
@@ -270,6 +280,64 @@ export function App() {
     [reportError]
   )
 
+  const handleAddReferenceFiles = useCallback(async () => {
+    setReferencesBusy(true)
+    try {
+      const updated = await window.litheDesk.addReferenceFiles()
+      setReferences(updated)
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : '添加参考资料失败。')
+    } finally {
+      setReferencesBusy(false)
+    }
+  }, [reportError])
+
+  const handleDropReferencePaths = useCallback(
+    async (paths: string[]) => {
+      if (paths.length === 0) return
+      setReferencesBusy(true)
+      try {
+        const updated = await window.litheDesk.addReferencePaths(paths)
+        setReferences(updated)
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '添加拖入的参考资料失败。')
+      } finally {
+        setReferencesBusy(false)
+      }
+    },
+    [reportError]
+  )
+
+  const handleToggleReference = useCallback(
+    async (refId: string, enabled: boolean) => {
+      setReferencesBusy(true)
+      try {
+        const updated = await window.litheDesk.toggleReference(refId, enabled)
+        setReferences(updated)
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '更新参考资料状态失败。')
+      } finally {
+        setReferencesBusy(false)
+      }
+    },
+    [reportError]
+  )
+
+  const handleRemoveReference = useCallback(
+    async (refId: string) => {
+      setReferencesBusy(true)
+      try {
+        const updated = await window.litheDesk.removeReference(refId)
+        setReferences(updated)
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '移除参考资料失败。')
+      } finally {
+        setReferencesBusy(false)
+      }
+    },
+    [reportError]
+  )
+
   const handleMarkdownChange = useCallback((nextMarkdown: string) => {
     setContent(nextMarkdown)
     setIsDirty(true)
@@ -311,6 +379,9 @@ export function App() {
       } else if (event.key === ',') {
         event.preventDefault()
         setSettingsOpen(true)
+      } else if (key === 'e' && event.shiftKey) {
+        event.preventDefault()
+        setExportOpen(true)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -335,6 +406,7 @@ export function App() {
         onCycleTheme={cycleTheme}
         onToggleOfflineLock={() => void handleToggleOfflineLock()}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenExport={() => setExportOpen(true)}
       />
 
       {errorMessage && (
@@ -357,10 +429,16 @@ export function App() {
             tree={tree}
             recentFiles={recentFiles}
             activePath={documentPath}
+            references={references}
+            referencesBusy={referencesBusy}
             onOpenFolder={() => void handleOpenFolder()}
             onOpenFile={() => void handleOpenFile()}
             onCreateDocument={() => void handleCreateDocument()}
             onSelectFile={(path) => void handleSelectFile(path)}
+            onAddReferenceFiles={() => void handleAddReferenceFiles()}
+            onDropReferencePaths={(paths) => void handleDropReferencePaths(paths)}
+            onToggleReference={(refId, enabled) => void handleToggleReference(refId, enabled)}
+            onRemoveReference={(refId) => void handleRemoveReference(refId)}
           />
         )}
 
@@ -383,6 +461,7 @@ export function App() {
             editor={editor}
             documentContent={content}
             aiSettings={aiSettings}
+            references={references}
             onOpenSettings={() => setSettingsOpen(true)}
             onError={reportError}
           />
@@ -402,6 +481,16 @@ export function App() {
         offlineLock={offlineLock}
         onClose={() => setSettingsOpen(false)}
         onSave={handleSaveAiSettings}
+      />
+
+      <ExportModal
+        open={exportOpen}
+        documentContent={content}
+        documentPath={documentPath}
+        fileName={fileName}
+        exportSettings={exportSettings}
+        onClose={() => setExportOpen(false)}
+        onError={reportError}
       />
     </div>
   )

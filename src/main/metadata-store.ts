@@ -1,12 +1,13 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type { AiSettings, AppSettings } from '@shared/ipc'
+import type { AiSettings, AppSettings, ExportSettings } from '@shared/ipc'
 import { PERFORMANCE_BUDGETS } from '@shared/metrics'
 import { writeFileAtomic } from './file-service'
 
 export interface WorkspaceMetadata {
   lastOpenedFile: string | null
   updatedAtMs: number
+  referencePaths?: string[]
 }
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
@@ -19,6 +20,12 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   maxDocumentContextChars: 12000
 }
 
+export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
+  defaultTemplateId: 'modern-report',
+  defaultFontMode: 'open-source',
+  includePageNumbers: true
+}
+
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   fontSize: 16,
@@ -28,7 +35,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoSaveDebounceMs: PERFORMANCE_BUDGETS.autoSaveDebounceMs,
   lastWorkspacePath: null,
   recentFiles: [],
-  ai: { ...DEFAULT_AI_SETTINGS }
+  ai: { ...DEFAULT_AI_SETTINGS },
+  export: { ...DEFAULT_EXPORT_SETTINGS }
 }
 
 function appStatePath(userDataDir: string): string {
@@ -52,10 +60,18 @@ export async function loadAppSettings(userDataDir: string): Promise<AppSettings>
       ai: {
         ...DEFAULT_AI_SETTINGS,
         ...(parsed.ai && typeof parsed.ai === 'object' ? parsed.ai : {})
+      },
+      export: {
+        ...DEFAULT_EXPORT_SETTINGS,
+        ...(parsed.export && typeof parsed.export === 'object' ? parsed.export : {})
       }
     }
   } catch {
-    return { ...DEFAULT_SETTINGS, ai: { ...DEFAULT_AI_SETTINGS } }
+    return {
+      ...DEFAULT_SETTINGS,
+      ai: { ...DEFAULT_AI_SETTINGS },
+      export: { ...DEFAULT_EXPORT_SETTINGS }
+    }
   }
 }
 
@@ -78,6 +94,11 @@ export async function updateAppSettings(
       ...DEFAULT_AI_SETTINGS,
       ...current.ai,
       ...(patch.ai && typeof patch.ai === 'object' ? patch.ai : {})
+    },
+    export: {
+      ...DEFAULT_EXPORT_SETTINGS,
+      ...current.export,
+      ...(patch.export && typeof patch.export === 'object' ? patch.export : {})
     }
   }
   await saveAppSettings(userDataDir, next)
@@ -102,7 +123,10 @@ export async function loadWorkspaceMetadata(
     const parsed = JSON.parse(raw) as Partial<WorkspaceMetadata>
     return {
       lastOpenedFile: typeof parsed.lastOpenedFile === 'string' ? parsed.lastOpenedFile : null,
-      updatedAtMs: typeof parsed.updatedAtMs === 'number' ? parsed.updatedAtMs : Date.now()
+      updatedAtMs: typeof parsed.updatedAtMs === 'number' ? parsed.updatedAtMs : Date.now(),
+      referencePaths: Array.isArray(parsed.referencePaths)
+        ? parsed.referencePaths.filter((p): p is string => typeof p === 'string')
+        : undefined
     }
   } catch {
     return null

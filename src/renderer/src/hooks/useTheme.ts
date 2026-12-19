@@ -1,8 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
+import {
+  nextToggleThemeMode,
+  resolveThemeMode,
+  type ResolvedTheme,
+  type ThemeMode
+} from '@shared/theme'
 
-export type ThemeMode = 'system' | 'light' | 'dark'
+export { nextToggleThemeMode, resolveThemeMode, type ResolvedTheme, type ThemeMode }
 
 const STORAGE_KEY = 'lithedesk-color-scheme'
+
+function getSystemTheme(): ResolvedTheme {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return 'light'
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
 
 function applyThemeToDocument(mode: ThemeMode): void {
   const meta = document.querySelector('meta[name="color-scheme"]')
@@ -22,6 +35,20 @@ function applyThemeToDocument(mode: ThemeMode): void {
 
 export function useTheme(initialMode: ThemeMode = 'system') {
   const [theme, setThemeState] = useState<ThemeMode>(initialMode)
+  const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(getSystemTheme)
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = (event: MediaQueryListEvent) => {
+      setSystemTheme(event.matches ? 'dark' : 'light')
+    }
+    setSystemTheme(mq.matches ? 'dark' : 'light')
+    mq.addEventListener('change', onChange)
+    return () => {
+      mq.removeEventListener('change', onChange)
+    }
+  }, [])
 
   useEffect(() => {
     applyThemeToDocument(theme)
@@ -35,16 +62,17 @@ export function useTheme(initialMode: ThemeMode = 'system') {
     })
   }, [])
 
-  const cycleTheme = useCallback(() => {
-    const order: ThemeMode[] = ['system', 'light', 'dark']
-    const next = order[(order.indexOf(theme) + 1) % order.length] ?? 'system'
-    setTheme(next)
-  }, [theme, setTheme])
+  const toggleTheme = useCallback(() => {
+    setTheme(nextToggleThemeMode(theme, systemTheme))
+  }, [theme, systemTheme, setTheme])
+
+  const resolvedTheme = resolveThemeMode(theme, systemTheme)
 
   return {
     theme,
+    resolvedTheme,
     setTheme,
     setThemeLocal: setThemeState,
-    cycleTheme
+    toggleTheme
   }
 }

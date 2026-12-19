@@ -18,6 +18,23 @@ describe('release packaging config', () => {
     expect(content).toContain('!tests/')
     expect(content).toContain('!.jj/')
     expect(content).not.toContain('electronDist:')
+    expect(content).toContain('dev.lithedesk.app.metainfo.xml=/usr/share/metainfo/dev.lithedesk.app.metainfo.xml')
+  })
+
+  it('includes valid AppStream metainfo and real GitHub homepage', () => {
+    const metainfoPath = path.join(ROOT_DIR, 'build', 'dev.lithedesk.app.metainfo.xml')
+    expect(fs.existsSync(metainfoPath)).toBe(true)
+    const xml = fs.readFileSync(metainfoPath, 'utf8')
+    expect(xml).toContain('<id>dev.lithedesk.app</id>')
+    expect(xml).toContain('<metadata_license>CC0-1.0</metadata_license>')
+    expect(xml).toContain('<project_license>MIT</project_license>')
+    expect(xml).toContain('<launchable type="desktop-id">lithedesk.desktop</launchable>')
+    expect(xml).toContain('https://github.com/frankdeng-github/LitheDesk')
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')) as {
+      homepage?: string
+    }
+    expect(pkg.homepage).toBe('https://github.com/frankdeng-github/LitheDesk')
   })
 
   it('pins packageManager in package.json for GitHub Actions pnpm setup', () => {

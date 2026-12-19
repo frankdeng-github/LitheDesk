@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Local-first, privacy-focused AI Chinese writing and document studio",
   "author": "LitheDesk Contributors <opensource@lithedesk.dev>",
-  "homepage": "https://lithedesk.dev",
+  "homepage": "https://github.com/frankdeng-github/LitheDesk",
   "license": "MIT",
   "packageManager": "pnpm@11.4.0",
   "private": true,

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.lithedesk.app</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>LitheDesk</name>
+  <summary>Local-first, privacy-focused AI Chinese writing and document studio</summary>
+  <summary xml:lang="zh_CN">本地优先、纯离线可用的 AI 中文写作与规范成稿工作台</summary>
+  <description>
+    <p>LitheDesk is a local-first desktop writing studio for clean Markdown drafting, offline AI rewriting with inline diff, local reference retrieval (BM25), and standardized DOCX/PDF export.</p>
+    <p xml:lang="zh_CN">LitheDesk 是一款面向中文正式材料、报告与长文写作的纯本地桌面工作台，支持纯净 Markdown 落盘、默认纯离线安全锁、本机 Ollama / OpenAI 兼容端点划词流式 Diff 改写、参考资料本地 BM25 检索，以及 GB/T 9704 公文与现代报告双模板 DOCX/PDF 导出。</p>
+  </description>
+  <launchable type="desktop-id">lithedesk.desktop</launchable>
+  <url type="homepage">https://github.com/frankdeng-github/LitheDesk</url>
+  <url type="bugtracker">https://github.com/frankdeng-github/LitheDesk/issues</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="0.1.0" date="2026-12-19" />
+  </releases>
+</component>

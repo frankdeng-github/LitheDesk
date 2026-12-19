@@ -93,6 +93,11 @@ jobs:
       - name: Package Linux AppImage, deb, and rpm
         run: pnpm dist:linux
 
+      - name: Verify AppStream metainfo in deb and rpm
+        run: |
+          rpm -qlp dist/*.rpm | grep -qx '/usr/share/metainfo/dev.lithedesk.app.metainfo.xml'
+          dpkg-deb -c dist/*.deb | grep -q '/usr/share/metainfo/dev.lithedesk.app.metainfo.xml'
+
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@v4
         with:

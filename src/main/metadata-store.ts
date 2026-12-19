@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_EDITOR_FONT_FAMILY, isEditorFontFamilyId } from '@shared/editor-fonts'
+import { DEFAULT_EDITOR_FONT_FAMILY, isEditorFontSelection } from '@shared/editor-fonts'
 import type { AiSettings, AppSettings, ExportSettings, UpdateSettings } from '@shared/ipc'
 import { PERFORMANCE_BUDGETS } from '@shared/metrics'
 import { writeFileAtomic } from './file-service'
@@ -63,7 +63,7 @@ export async function loadAppSettings(userDataDir: string): Promise<AppSettings>
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
-      fontFamily: isEditorFontFamilyId(parsed.fontFamily)
+      fontFamily: isEditorFontSelection(parsed.fontFamily)
         ? parsed.fontFamily
         : DEFAULT_EDITOR_FONT_FAMILY,
       recentFiles: Array.isArray(parsed.recentFiles)
@@ -107,9 +107,9 @@ export async function updateAppSettings(
   const next: AppSettings = {
     ...current,
     ...patch,
-    fontFamily: isEditorFontFamilyId(patch.fontFamily)
+    fontFamily: isEditorFontSelection(patch.fontFamily)
       ? patch.fontFamily
-      : isEditorFontFamilyId(current.fontFamily)
+      : isEditorFontSelection(current.fontFamily)
         ? current.fontFamily
         : DEFAULT_EDITOR_FONT_FAMILY,
     ai: {

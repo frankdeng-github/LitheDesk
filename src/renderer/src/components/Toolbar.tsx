@@ -19,18 +19,26 @@ import {
   Type,
   Undo2
 } from 'lucide-react'
-import { EDITOR_FONT_PRESETS, type EditorFontFamilyId } from '@shared/editor-fonts'
+import {
+  EDITOR_FONT_PRESETS,
+  parseLocalFontFamily,
+  toLocalFontSelection,
+  type EditorFontSelection,
+  type LocalFontInfo
+} from '@shared/editor-fonts'
 
 interface ToolbarProps {
   editor: Editor | null
-  fontFamily: EditorFontFamilyId
-  onChangeFontFamily: (next: EditorFontFamilyId) => void
+  fontFamily: EditorFontSelection
+  localFonts: readonly LocalFontInfo[]
+  onChangeFontFamily: (next: EditorFontSelection) => void
   onInsertImage: () => void
 }
 
 export function Toolbar({
   editor,
   fontFamily,
+  localFonts,
   onChangeFontFamily,
   onInsertImage
 }: ToolbarProps) {
@@ -209,17 +217,33 @@ export function Toolbar({
           name="editor-font-family"
           aria-label="切换编辑字体"
           value={fontFamily}
-          onChange={(e) => onChangeFontFamily(e.target.value as EditorFontFamilyId)}
+          onChange={(e) => onChangeFontFamily(e.target.value as EditorFontSelection)}
         >
-          {EDITOR_FONT_PRESETS.map((preset) => (
-            <option
-              key={preset.id}
-              value={preset.id}
-              style={{ fontFamily: preset.cssFamily }}
-            >
-              {preset.label}
-            </option>
-          ))}
+          <optgroup label="推荐预设">
+            {EDITOR_FONT_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.label}
+              </option>
+            ))}
+          </optgroup>
+          {(localFonts.length > 0 || parseLocalFontFamily(fontFamily)) && (
+            <optgroup label="本机已安装字体">
+              {parseLocalFontFamily(fontFamily) &&
+                !localFonts.some((f) => toLocalFontSelection(f.family) === fontFamily) && (
+                  <option value={fontFamily}>
+                    {parseLocalFontFamily(fontFamily)}
+                  </option>
+                )}
+              {localFonts.map((font) => {
+                const value = toLocalFontSelection(font.family)
+                return (
+                  <option key={value} value={value}>
+                    {font.label}
+                  </option>
+                )
+              })}
+            </optgroup>
+          )}
         </select>
       </label>
     </div>

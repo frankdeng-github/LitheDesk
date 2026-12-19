@@ -24,7 +24,7 @@ import {
   saveDraft,
   writeFileAtomic
 } from './file-service'
-import { detectSystemFonts } from './font-service'
+import { detectSystemFonts, listLocalEditorFonts } from './font-service'
 import {
   loadAppSettings,
   recordRecentFile,
@@ -440,6 +440,10 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
       return exportToPdf(options.markdown, options, outPath, bundledFontsDir)
     }
   )
+
+  ipcMain.handle(IPC_CHANNELS.FONT_LIST_LOCAL, async () => {
+    return listLocalEditorFonts()
+  })
 
   ipcMain.handle(IPC_CHANNELS.UPDATE_GET_VERSION, () => {
     return updateService.getCurrentVersion()

@@ -1,6 +1,5 @@
 import {
   Download,
-  Monitor,
   Moon,
   PanelLeft,
   PanelRight,
@@ -11,7 +10,7 @@ import {
 } from 'lucide-react'
 import type { OfflineGuardStats } from '@shared/ipc'
 import type { SaveStatus } from '../hooks/useAutoSave'
-import type { ThemeMode } from '../hooks/useTheme'
+import type { ResolvedTheme } from '../hooks/useTheme'
 
 interface TitleBarProps {
   fileName: string
@@ -19,21 +18,15 @@ interface TitleBarProps {
   saveStatus: SaveStatus
   sidebarOpen: boolean
   outlineOpen: boolean
-  theme: ThemeMode
+  resolvedTheme: ResolvedTheme
   offlineLock: boolean
   offlineStats: OfflineGuardStats | null
   onToggleSidebar: () => void
   onToggleOutline: () => void
-  onCycleTheme: () => void
+  onToggleTheme: () => void
   onToggleOfflineLock: () => void
   onOpenSettings: () => void
   onOpenExport: () => void
-}
-
-const THEME_LABELS: Record<ThemeMode, string> = {
-  system: '跟随系统',
-  light: '浅色',
-  dark: '深色'
 }
 
 export function TitleBar({
@@ -42,12 +35,12 @@ export function TitleBar({
   saveStatus,
   sidebarOpen,
   outlineOpen,
-  theme,
+  resolvedTheme,
   offlineLock,
   offlineStats,
   onToggleSidebar,
   onToggleOutline,
-  onCycleTheme,
+  onToggleTheme,
   onToggleOfflineLock,
   onOpenSettings,
   onOpenExport
@@ -60,7 +53,9 @@ export function TitleBar({
   const statusLabel =
     saveStatus === 'saving' ? '正在保存' : saveStatus === 'unsaved' ? '未保存' : '已保存'
 
-  const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor
+  const ThemeIcon = resolvedTheme === 'dark' ? Moon : Sun
+  const themeTooltip =
+    resolvedTheme === 'dark' ? '当前深色，点击切换浅色' : '当前浅色，点击切换深色'
 
   return (
     <header className="titlebar">
@@ -121,8 +116,8 @@ export function TitleBar({
         <button
           type="button"
           className="icon-btn"
-          onClick={onCycleTheme}
-          title={`主题：${THEME_LABELS[theme]}（点击切换）`}
+          onClick={onToggleTheme}
+          title={themeTooltip}
           aria-label="切换主题"
         >
           <ThemeIcon size={15} />

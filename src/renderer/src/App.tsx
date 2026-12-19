@@ -65,7 +65,7 @@ export function App() {
   const [lastSaveMs, setLastSaveMs] = useState<number | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  const { theme, setThemeLocal, cycleTheme } = useTheme('system')
+  const { resolvedTheme, setThemeLocal, toggleTheme } = useTheme('system')
   const docCounterRef = useRef(0)
 
   const reportError = useCallback((message: string) => {
@@ -437,12 +437,12 @@ export function App() {
         saveStatus={saveStatus}
         sidebarOpen={sidebarOpen}
         outlineOpen={outlineOpen}
-        theme={theme}
+        resolvedTheme={resolvedTheme}
         offlineLock={offlineLock}
         offlineStats={offlineStats}
         onToggleSidebar={() => setSidebarOpen((v) => !v)}
         onToggleOutline={() => setOutlineOpen((v) => !v)}
-        onCycleTheme={cycleTheme}
+        onToggleTheme={toggleTheme}
         onToggleOfflineLock={() => void handleToggleOfflineLock()}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenExport={() => setExportOpen(true)}

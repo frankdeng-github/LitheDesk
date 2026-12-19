@@ -8,6 +8,7 @@ interface AiSettingsModalProps {
   offlineLock: boolean
   onClose: () => void
   onSave: (next: AiSettings) => Promise<void>
+  onOpenOnboarding?: () => void
 }
 
 const DEFAULT_AI_SETTINGS: AiSettings = {
@@ -35,7 +36,8 @@ export function AiSettingsModal({
   aiSettings,
   offlineLock,
   onClose,
-  onSave
+  onSave,
+  onOpenOnboarding
 }: AiSettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<AiSettings>(aiSettings ?? DEFAULT_AI_SETTINGS)
@@ -373,14 +375,25 @@ export function AiSettingsModal({
         </div>
 
         <footer className="settings-dialog-footer">
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => void handleTest()}
-            disabled={testing}
-          >
-            {testing ? '测试中…' : '测试连接'}
-          </button>
+          <div className="settings-dialog-footer-left">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => void handleTest()}
+              disabled={testing}
+            >
+              {testing ? '测试中…' : '测试连接'}
+            </button>
+            {onOpenOnboarding && (
+              <button
+                type="button"
+                className="settings-link-btn"
+                onClick={onOpenOnboarding}
+              >
+                查看新手引导
+              </button>
+            )}
+          </div>
           <div className="settings-dialog-footer-right">
             <button type="button" className="btn-secondary" onClick={onClose}>
               取消

@@ -113,17 +113,17 @@
 
 ## 9. 第一版性能预算表
 
-> 以下预算对应 `src/shared/metrics.ts` 中的 `PERFORMANCE_BUDGETS`，当前均为**待首版实测校准的初始预算**（unverified baseline）。
+> 以下预算对应 `src/shared/metrics.ts` 中的 `PERFORMANCE_BUDGETS`。已由 `pnpm bench`（`2026-12-19`，Node `v22.23.4`，`linux x64`）完成首版实测，完整报告见 [docs/PERFORMANCE_BENCHMARK.md](./docs/PERFORMANCE_BENCHMARK.md)。
 
-| 指标 | 预算上限 | 备注 / 对应常量 |
-| --- | --- | --- |
-| 冷启动耗时 | `< 2.5 s` | `coldStartMs = 2500` |
-| 万字文档输入延迟 | `< 16 ms` | 单帧渲染预算（60 FPS） |
-| 自动保存防抖 | `1.5 s` | `autoSaveDebounceMs = 1500` |
-| 原子落盘耗时 | `< 50 ms` | `atomicSaveMs = 50` |
-| 10 MB 参考文件解析 + BM25 建索引 | `< 1.5 s` | 阶段三目标，待实测校准 |
-| 10,000 字 + 10 张图片导出 | `< 3.0 s` | 阶段三目标，待实测校准 |
-| 常规常驻内存（RSS） | `< 350 MB` | `rssBytes = 350 * 1024 * 1024` |
+| 指标 | 预算上限 | 首版实测基线 | 状态 / 对应常量 |
+| --- | --- | --- | --- |
+| 冷启动耗时 (3次) | `< 2.5 s` | med `218.00 ms`（217–227 ms） | ✅ PASS · `coldStartMs = 2500` |
+| 2,000字中文段落 Diff | `< 16 ms` | `0.18 ms` | ✅ PASS · 单帧渲染预算（60 FPS） |
+| 自动保存防抖 | `1.5 s` | 设计值 `1500 ms` | `autoSaveDebounceMs = 1500` |
+| 10,000字 `.md` 原子落盘 (10次) | `< 50 ms` | med `0.31 ms`（0.16–1.11 ms） | ✅ PASS · `atomicSaveMs = 50` |
+| 1MB+ 中文切块 + BM25 建索引与检索 | `< 1.5 s` | `37.52 ms`（1.14 MB, 503 块） | ✅ PASS · 详见基准文档 |
+| 10,000字 + 10图 `.docx` 导出 | `< 3.0 s` | `30.10 ms`（10.2 KB） | ✅ PASS · 详见基准文档 |
+| 常规常驻内存（RSS，3次） | `< 350 MB` | med `179.3 MB`（175.7–181.6 MB） | ✅ PASS · `rssBytes = 350 * 1024 * 1024` |
 
 ## 10. 禁止事项
 

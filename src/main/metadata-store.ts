@@ -35,6 +35,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   autoSaveDebounceMs: PERFORMANCE_BUDGETS.autoSaveDebounceMs,
   lastWorkspacePath: null,
   recentFiles: [],
+  onboardingCompleted: false,
   ai: { ...DEFAULT_AI_SETTINGS },
   export: { ...DEFAULT_EXPORT_SETTINGS }
 }

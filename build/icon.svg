@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#24688C"/>
+      <stop offset="100%" stop-color="#194B66"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded square background (青墨宣纸 #1F5A7A) -->
+  <rect x="24" y="24" width="464" height="464" rx="108" ry="108" fill="url(#bg)"/>
+  <!-- Subtle inner border -->
+  <rect x="44" y="44" width="424" height="424" rx="92" ry="92" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="4"/>
+
+  <!-- Minimalist manuscript page lines (稿纸几何) -->
+  <rect x="136" y="128" width="240" height="256" rx="22" ry="22" fill="#FFFFFF" fill-opacity="0.12" stroke="#FFFFFF" stroke-opacity="0.88" stroke-width="14"/>
+  <line x1="176" y1="200" x2="268" y2="200" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="12" stroke-linecap="round"/>
+  <line x1="176" y1="248" x2="248" y2="248" stroke="#FFFFFF" stroke-opacity="0.56" stroke-width="12" stroke-linecap="round"/>
+  <line x1="176" y1="296" x2="232" y2="296" stroke="#FFFFFF" stroke-opacity="0.44" stroke-width="12" stroke-linecap="round"/>
+
+  <!-- Minimalist white fountain pen nib (钢笔尖) -->
+  <g transform="translate(292, 260) rotate(36)">
+    <path d="M 0,-108 L 48,-18 L 28,64 L -28,64 L -48,-18 Z" fill="#FFFFFF"/>
+    <line x1="0" y1="-108" x2="0" y2="-8" stroke="#1F5A7A" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="0" cy="-6" r="14" fill="#1F5A7A"/>
+    <rect x="-34" y="70" width="68" height="22" rx="8" ry="8" fill="#FFFFFF" fill-opacity="0.92"/>
+  </g>
+</svg>

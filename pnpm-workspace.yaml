@@ -38,3 +38,7 @@ allowBuilds:
   electron: true
   esbuild: true
   '@swc/core': true
+  electron-winstaller: false
+
+overrides:
+  'app-builder-lib>@electron/get': '^3.1.0'

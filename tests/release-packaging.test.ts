@@ -17,12 +17,18 @@ describe('release packaging config', () => {
     expect(content).toContain('zh_CN')
     expect(content).toContain('!tests/')
     expect(content).toContain('!.jj/')
+    expect(content).not.toContain('electronDist:')
   })
 
   it('pins packageManager in package.json for GitHub Actions pnpm setup', () => {
     const pkgPath = path.join(ROOT_DIR, 'package.json')
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { packageManager?: string }
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as {
+      packageManager?: string
+      scripts?: Record<string, string>
+    }
     expect(pkg.packageManager).toMatch(/^pnpm@/)
+    expect(pkg.scripts?.['dist:linux']).toContain('--publish never')
+    expect(pkg.scripts?.['dist:win']).toContain('--publish never')
   })
 
   it('configures release workflow with license check, tests, and platform builds', () => {
@@ -36,6 +42,7 @@ describe('release packaging config', () => {
     expect(content).toContain('pnpm dist:linux')
     expect(content).toContain('apt-get install -y rpm')
     expect(content).toContain('dist/*.rpm')
+    expect(content).toContain('publish-release:')
   })
 
   it('includes non-empty icon assets for svg, png, and ico', () => {

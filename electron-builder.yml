@@ -1,6 +1,5 @@
 appId: dev.lithedesk.app
 productName: LitheDesk
-electronDist: node_modules/electron/dist
 
 directories:
   buildResources: build

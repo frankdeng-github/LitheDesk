@@ -1,19 +1,24 @@
-import { promises as fs } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { constants as fsConstants, promises as fs } from 'node:fs'
 import path from 'node:path'
 import {
   LATEST_RELEASE_API_URL,
   RELEASES_PAGE_URL,
   buildInstallCommand,
+  buildLinuxPackageInstallPlan,
+  buildWindowsInstallerArgs,
   classifyAssetKind,
   isTrustedUpdateUrl,
   isUpdateAvailable,
   normalizeVersion,
+  resolveRelaunchExecPath,
   selectRecommendedAsset,
   type PackageKind,
   type UpdateAssetInfo,
   type UpdateCheckResult,
   type UpdateCheckSource,
-  type UpdateDownloadProgressEvent
+  type UpdateDownloadProgressEvent,
+  type UpdateInstallResult
 } from '@shared/update-policy'
 
 export function detectPackageKindFromEnv(
@@ -70,6 +75,9 @@ export interface UpdateServiceOptions {
   currentVersion: string
   getDownloadsDir: () => string
   isOfflineLockEnabled: () => boolean
+  isPackaged?: () => boolean
+  getExecPath?: () => string
+  getAppImagePath?: () => string | null
   detectPackageKind?: () => Promise<PackageKind>
   fetchImpl?: typeof fetch
   onProgress?: (event: UpdateDownloadProgressEvent) => void
@@ -81,8 +89,43 @@ export interface UpdateService {
   downloadAsset: (
     asset: UpdateAssetInfo
   ) => Promise<{ ok: boolean; savedPath?: string; error?: string }>
+  installDownloadedUpdate: (callbacks: {
+    onRelaunch: (execPath: string) => void
+    onQuit: () => void
+  }) => Promise<UpdateInstallResult>
   abortDownload: () => void
   getLastDownloaded: () => { path: string; kind: PackageKind } | null
+}
+
+async function isExecutableAvailable(filePath: string): Promise<boolean> {
+  try {
+    await fs.access(filePath, fsConstants.X_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function replaceAppImageAtomically(
+  downloadedPath: string,
+  targetAppImagePath: string
+): Promise<void> {
+  const resolvedSource = path.resolve(downloadedPath)
+  const resolvedTarget = path.resolve(targetAppImagePath)
+  const targetDir = path.dirname(resolvedTarget)
+  const tmpPath = path.join(targetDir, `.lithedesk-update-${process.pid}-${Date.now()}.tmp`)
+
+  try {
+    await fs.copyFile(resolvedSource, tmpPath)
+    await fs.chmod(tmpPath, 0o755)
+    await fs.rename(tmpPath, resolvedTarget)
+    if (resolvedSource !== resolvedTarget) {
+      await fs.unlink(resolvedSource).catch(() => {})
+    }
+  } catch (err) {
+    await fs.unlink(tmpPath).catch(() => {})
+    throw err
+  }
 }
 
 function sanitizeAssetFileName(name: string): string | null {
@@ -353,6 +396,25 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
       lastDownloaded = { path: finalPath, kind: asset.kind }
 
       const installCommand = buildInstallCommand(finalPath, asset.kind)
+      const isPackaged = options.isPackaged?.() ?? false
+      const execPath = options.getExecPath?.() ?? process.execPath
+      const appImagePath = options.getAppImagePath?.() ?? null
+      const targetInstallPath =
+        asset.kind === 'win-nsis'
+          ? isPackaged
+            ? path.dirname(execPath)
+            : null
+          : asset.kind === 'linux-appimage'
+            ? appImagePath
+            : isPackaged
+              ? path.dirname(resolveRelaunchExecPath(execPath))
+              : null
+      const canAutoInstall =
+        asset.kind === 'win-nsis' ||
+        asset.kind === 'linux-rpm' ||
+        asset.kind === 'linux-deb' ||
+        (asset.kind === 'linux-appimage' && Boolean(appImagePath))
+
       emitProgress({
         state: 'completed',
         fileName: safeName,
@@ -360,6 +422,8 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
         totalBytes: Math.max(totalBytes, downloadedBytes),
         savedPath: finalPath,
         installCommand,
+        targetInstallPath,
+        canAutoInstall,
         packageKind: asset.kind
       })
 
@@ -395,10 +459,147 @@ export function createUpdateService(options: UpdateServiceOptions): UpdateServic
     }
   }
 
+  const installDownloadedUpdate = async (callbacks: {
+    onRelaunch: (execPath: string) => void
+    onQuit: () => void
+  }): Promise<UpdateInstallResult> => {
+    if (!lastDownloaded) {
+      return { ok: false, error: '未找到已下载的安装包。' }
+    }
+
+    const { path: savedPath, kind } = lastDownloaded
+    const isPackaged = options.isPackaged?.() ?? false
+    const execPath = options.getExecPath?.() ?? process.execPath
+
+    if (kind === 'win-nsis') {
+      const installDir = isPackaged ? path.dirname(execPath) : null
+      const args = buildWindowsInstallerArgs(installDir)
+      return new Promise<UpdateInstallResult>((resolve) => {
+        try {
+          const child = spawn(savedPath, args, {
+            detached: true,
+            stdio: 'ignore',
+            windowsVerbatimArguments: true
+          })
+          child.once('error', (err) => {
+            resolve({
+              ok: false,
+              error: `启动安装程序失败：${err.message}`
+            })
+          })
+          child.once('spawn', () => {
+            child.unref()
+            setTimeout(() => callbacks.onQuit(), 250)
+            resolve({ ok: true, relaunching: true })
+          })
+        } catch (err) {
+          resolve({
+            ok: false,
+            error: err instanceof Error ? err.message : '启动安装程序失败。'
+          })
+        }
+      })
+    }
+
+    if (kind === 'linux-appimage') {
+      const targetAppImage = options.getAppImagePath?.() ?? null
+      if (!targetAppImage) {
+        await fs.chmod(savedPath, 0o755).catch(() => {})
+        return {
+          ok: false,
+          error: '当前未从 AppImage 启动，请打开下载目录手动运行新版 AppImage。'
+        }
+      }
+      try {
+        await replaceAppImageAtomically(savedPath, targetAppImage)
+        setTimeout(() => callbacks.onRelaunch(targetAppImage), 200)
+        return { ok: true, relaunching: true }
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? `替换 AppImage 失败：${err.message}` : '替换 AppImage 失败。'
+        }
+      }
+    }
+
+    if (kind === 'linux-rpm' || kind === 'linux-deb') {
+      const [hasPkexec, hasDnf, hasRpm, hasAptGet, hasDpkg] = await Promise.all([
+        isExecutableAvailable('/usr/bin/pkexec'),
+        isExecutableAvailable('/usr/bin/dnf'),
+        isExecutableAvailable('/usr/bin/rpm'),
+        isExecutableAvailable('/usr/bin/apt-get'),
+        isExecutableAvailable('/usr/bin/dpkg')
+      ])
+      if (!hasPkexec) {
+        return {
+          ok: false,
+          error: '当前系统缺少图形提权组件 pkexec，请展开下方手动命令完成升级。'
+        }
+      }
+      const plan = buildLinuxPackageInstallPlan(savedPath, kind, {
+        dnf: hasDnf,
+        rpm: hasRpm,
+        aptGet: hasAptGet,
+        dpkg: hasDpkg
+      })
+      if (!plan) {
+        return {
+          ok: false,
+          error: '未找到可用的系统包管理器，请展开下方手动命令完成升级。'
+        }
+      }
+
+      return new Promise<UpdateInstallResult>((resolve) => {
+        let stderr = ''
+        const child = spawn(plan.command, plan.args, {
+          stdio: ['ignore', 'ignore', 'pipe']
+        })
+        child.stderr?.on('data', (chunk: Buffer) => {
+          stderr += chunk.toString('utf8')
+        })
+        child.once('error', (err) => {
+          resolve({
+            ok: false,
+            error: `无法启动系统授权安装：${err.message}`
+          })
+        })
+        child.once('close', (code) => {
+          if (code === 0) {
+            const relaunchPath = resolveRelaunchExecPath(execPath)
+            setTimeout(() => callbacks.onRelaunch(relaunchPath), 200)
+            resolve({ ok: true, relaunching: true })
+            return
+          }
+          if (code === 126) {
+            resolve({
+              ok: false,
+              canceled: true,
+              error: '已取消管理员授权，未覆盖安装。'
+            })
+            return
+          }
+          const detail = stderr.trim().split(/\r?\n/).slice(-3).join(' ')
+          resolve({
+            ok: false,
+            error: detail
+              ? `覆盖安装失败：${detail}`
+              : `覆盖安装失败（退出码 ${code ?? 'unknown'}），可展开下方手动命令重试。`
+          })
+        })
+      })
+    }
+
+    return {
+      ok: false,
+      error: '当前安装包类型暂不支持自动覆盖安装，请打开下载目录手动安装。'
+    }
+  }
+
   return {
     getCurrentVersion: () => normalizeVersion(options.currentVersion),
     checkForUpdates,
     downloadAsset,
+    installDownloadedUpdate,
     abortDownload,
     getLastDownloaded: () => lastDownloaded
   }

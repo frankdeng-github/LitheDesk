@@ -42,7 +42,16 @@ export interface UpdateDownloadProgressEvent {
   totalBytes: number
   savedPath?: string
   installCommand?: string | null
+  targetInstallPath?: string | null
+  canAutoInstall?: boolean
   packageKind?: PackageKind
+  error?: string
+}
+
+export interface UpdateInstallResult {
+  ok: boolean
+  canceled?: boolean
+  relaunching?: boolean
   error?: string
 }
 
@@ -162,6 +171,60 @@ export function buildInstallCommand(
     default:
       return null
   }
+}
+
+export function buildWindowsInstallerArgs(installDir: string | null): string[] {
+  const base = ['--updated', '--force-run', '/S']
+  const trimmed = installDir?.trim()
+  if (trimmed) {
+    // Per NSIS specification, /D= must be the final argument and must not be quoted.
+    base.push(`/D=${trimmed}`)
+  }
+  return base
+}
+
+export function buildLinuxPackageInstallPlan(
+  savedPath: string,
+  packageKind: PackageKind,
+  bins: { dnf?: boolean; rpm?: boolean; aptGet?: boolean; dpkg?: boolean }
+): { command: string; args: string[] } | null {
+  if (packageKind === 'linux-rpm') {
+    if (bins.dnf) {
+      return {
+        command: 'pkexec',
+        args: ['dnf', '--disablerepo=*', '--nogpgcheck', '-y', 'upgrade', savedPath]
+      }
+    }
+    if (bins.rpm) {
+      return {
+        command: 'pkexec',
+        args: ['rpm', '-U', savedPath]
+      }
+    }
+    return null
+  }
+
+  if (packageKind === 'linux-deb') {
+    if (bins.aptGet) {
+      return {
+        command: 'pkexec',
+        args: ['apt-get', 'install', '-y', savedPath]
+      }
+    }
+    if (bins.dpkg) {
+      return {
+        command: 'pkexec',
+        args: ['dpkg', '-i', savedPath]
+      }
+    }
+    return null
+  }
+
+  return null
+}
+
+export function resolveRelaunchExecPath(rawExecPath: string): string {
+  return rawExecPath.replace(/\s+\(deleted\)$/, '')
 }
 
 export function isTrustedUpdateUrl(rawUrl: string): boolean {

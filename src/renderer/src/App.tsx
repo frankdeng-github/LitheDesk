@@ -80,6 +80,8 @@ export function App() {
   const [updateSettings, setUpdateSettings] = useState<UpdateSettings | null>(null)
   const [updateModalOpen, setUpdateModalOpen] = useState(false)
   const [updateChecking, setUpdateChecking] = useState(false)
+  const [updateInstalling, setUpdateInstalling] = useState(false)
+  const [updateInstallError, setUpdateInstallError] = useState<string | null>(null)
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
   const [updateDownloadProgress, setUpdateDownloadProgress] =
     useState<UpdateDownloadProgressEvent | null>(null)
@@ -604,6 +606,8 @@ export function App() {
   const handleManualCheckUpdates = useCallback(async () => {
     setUpdateModalOpen(true)
     setUpdateChecking(true)
+    setUpdateInstalling(false)
+    setUpdateInstallError(null)
     setUpdateDownloadProgress(null)
     try {
       const res = await window.litheDesk.checkForUpdates('manual')
@@ -650,6 +654,8 @@ export function App() {
   )
 
   const handleStartUpdateDownload = useCallback((asset: UpdateAssetInfo) => {
+    setUpdateInstalling(false)
+    setUpdateInstallError(null)
     setUpdateDownloadProgress({
       state: 'downloading',
       fileName: asset.name,
@@ -659,6 +665,24 @@ export function App() {
     })
     void window.litheDesk.downloadUpdateAsset(asset).catch(() => {})
   }, [])
+
+  const handleInstallDownloadedUpdate = useCallback(async () => {
+    await flushPendingSave()
+    setUpdateInstalling(true)
+    setUpdateInstallError(null)
+    try {
+      const res = await window.litheDesk.launchDownloadedInstaller()
+      if (!res.ok) {
+        setUpdateInstalling(false)
+        setUpdateInstallError(res.error || '覆盖安装失败，请重试或展开下方手动命令。')
+      }
+    } catch (err) {
+      setUpdateInstalling(false)
+      setUpdateInstallError(
+        err instanceof Error ? err.message : '覆盖安装失败，请重试或展开下方手动命令。'
+      )
+    }
+  }, [flushPendingSave])
 
   useEffect(() => {
     return window.litheDesk.onUpdateDownloadProgress((event) => {
@@ -897,6 +921,8 @@ export function App() {
       <UpdateModal
         open={updateModalOpen}
         checking={updateChecking}
+        installing={updateInstalling}
+        installError={updateInstallError}
         result={updateResult}
         downloadProgress={updateDownloadProgress}
         onClose={() => setUpdateModalOpen(false)}
@@ -905,7 +931,7 @@ export function App() {
         onCancelDownload={() => void window.litheDesk.abortUpdateDownload()}
         onOpenReleasePage={(url) => void window.litheDesk.openUpdateReleasePage(url)}
         onRevealDownloaded={() => void window.litheDesk.revealDownloadedUpdate()}
-        onLaunchInstaller={() => void window.litheDesk.launchDownloadedInstaller()}
+        onLaunchInstaller={() => void handleInstallDownloadedUpdate()}
         onIgnoreVersion={handleIgnoreUpdateVersion}
       />
     </div>

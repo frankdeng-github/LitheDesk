@@ -3,7 +3,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { UpdateDownloadProgressEvent } from '@shared/update-policy'
-import { createUpdateService, detectPackageKindFromEnv } from '../src/main/update-service'
+import {
+  createUpdateService,
+  detectPackageKindFromEnv,
+  replaceAppImageAtomically
+} from '../src/main/update-service'
 
 const tempDirs: string[] = []
 
@@ -115,6 +119,8 @@ describe('createUpdateService', () => {
       currentVersion: '0.1.2',
       getDownloadsDir: () => downloadsDir,
       isOfflineLockEnabled: () => true,
+      isPackaged: () => true,
+      getExecPath: () => '/opt/LitheDesk/lithedesk',
       fetchImpl: fetchSpy,
       onProgress: (e) => events.push(e)
     })
@@ -134,7 +140,24 @@ describe('createUpdateService', () => {
     const last = events[events.length - 1]
     expect(last?.state).toBe('completed')
     expect(last?.installCommand).toContain("sudo dnf --disablerepo='*' upgrade")
+    expect(last?.canAutoInstall).toBe(true)
+    expect(last?.targetInstallPath).toBe('/opt/LitheDesk')
     expect(fs.readdirSync(downloadsDir)).toEqual(['lithedesk-0.2.0.x86_64.rpm'])
+  })
+
+  it('replaces an existing AppImage atomically with executable permissions', async () => {
+    const dir = makeTempDir()
+    const targetAppImage = path.join(dir, 'LitheDesk.AppImage')
+    const downloadedAppImage = path.join(dir, 'LitheDesk-0.2.0.AppImage')
+    fs.writeFileSync(targetAppImage, 'old-appimage-bytes')
+    fs.writeFileSync(downloadedAppImage, 'new-appimage-bytes')
+
+    await replaceAppImageAtomically(downloadedAppImage, targetAppImage)
+
+    expect(fs.readFileSync(targetAppImage, 'utf8')).toBe('new-appimage-bytes')
+    expect(fs.existsSync(downloadedAppImage)).toBe(false)
+    const mode = fs.statSync(targetAppImage).mode & 0o777
+    expect(mode & 0o111).toBeGreaterThan(0)
   })
 
   it('rejects untrusted download URLs before fetching', async () => {

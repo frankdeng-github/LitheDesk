@@ -7,6 +7,7 @@ import type {
   UpdateCheckResult,
   UpdateCheckSource,
   UpdateDownloadProgressEvent,
+  UpdateInstallResult,
   UpdateSettings
 } from './update-policy'
 
@@ -16,6 +17,7 @@ export type {
   UpdateCheckResult,
   UpdateCheckSource,
   UpdateDownloadProgressEvent,
+  UpdateInstallResult,
   UpdateSettings
 }
 
@@ -342,5 +344,5 @@ export interface LitheDeskApi {
   ) => () => void
   openUpdateReleasePage: (url?: string) => Promise<void>
   revealDownloadedUpdate: () => Promise<boolean>
-  launchDownloadedInstaller: () => Promise<{ ok: boolean; error?: string }>
+  launchDownloadedInstaller: () => Promise<UpdateInstallResult>
 }

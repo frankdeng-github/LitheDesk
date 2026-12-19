@@ -146,6 +146,9 @@ app.whenReady().then(async () => {
     currentVersion: app.getVersion(),
     getDownloadsDir: () => app.getPath('downloads'),
     isOfflineLockEnabled: () => offlineGuard.getStats().enabled,
+    isPackaged: () => app.isPackaged,
+    getExecPath: () => process.execPath,
+    getAppImagePath: () => process.env.APPIMAGE || null,
     onProgress: (event) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send(IPC_CHANNELS.UPDATE_DOWNLOAD_PROGRESS, event)

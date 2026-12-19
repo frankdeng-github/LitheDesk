@@ -9,12 +9,20 @@ import {
   Trash2
 } from 'lucide-react'
 import { buildChatMessages } from '@shared/ai-prompts'
-import type { AiChatMessage, AiProbeResult, AiSettings } from '@shared/ipc'
+import type {
+  AiChatMessage,
+  AiProbeResult,
+  AiSettings,
+  ReferenceDocSummary,
+  RetrievedExcerpt
+} from '@shared/ipc'
+import { computeContextBudget } from '@shared/token-budget'
 
 interface AiChatPaneProps {
   editor: Editor | null
   documentContent: string
   aiSettings: AiSettings | null
+  references: ReferenceDocSummary[]
   onOpenSettings: () => void
   onError: (message: string) => void
 }
@@ -37,10 +45,12 @@ export function AiChatPane({
   editor,
   documentContent,
   aiSettings,
+  references,
   onOpenSettings,
   onError
 }: AiChatPaneProps) {
   const [messages, setMessages] = useState<AiChatMessage[]>([])
+  const [citationsByMsgId, setCitationsByMsgId] = useState<Record<string, RetrievedExcerpt[]>>({})
   const [input, setInput] = useState('')
   const [includeDoc, setIncludeDoc] = useState(true)
   const [streaming, setStreaming] = useState(false)
@@ -49,6 +59,7 @@ export function AiChatPane({
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const activeRequestIdRef = useRef<string | null>(null)
+  const pendingCitationsRef = useRef<RetrievedExcerpt[]>([])
   const streamingTextRef = useRef('')
   const listEndRef = useRef<HTMLDivElement>(null)
   const probedRef = useRef(false)
@@ -81,37 +92,50 @@ export function AiChatPane({
         }
       } else if (event.kind === 'done') {
         const finalText = event.fullText ?? streamingTextRef.current
+        const citations = pendingCitationsRef.current
+        pendingCitationsRef.current = []
         if (finalText.trim()) {
+          const assistantId = createId('assistant')
           setMessages((prev) => [
             ...prev,
             {
-              id: createId('assistant'),
+              id: assistantId,
               role: 'assistant',
               content: finalText,
               createdAtMs: Date.now()
             }
           ])
+          if (citations.length > 0) {
+            setCitationsByMsgId((prev) => ({ ...prev, [assistantId]: citations }))
+          }
         }
         setStreaming(false)
         setStreamingText('')
         activeRequestIdRef.current = null
       } else if (event.kind === 'aborted') {
         const partial = streamingTextRef.current
+        const citations = pendingCitationsRef.current
+        pendingCitationsRef.current = []
         if (partial.trim()) {
+          const assistantId = createId('assistant')
           setMessages((prev) => [
             ...prev,
             {
-              id: createId('assistant'),
+              id: assistantId,
               role: 'assistant',
               content: `${partial}\n（已停止生成）`,
               createdAtMs: Date.now()
             }
           ])
+          if (citations.length > 0) {
+            setCitationsByMsgId((prev) => ({ ...prev, [assistantId]: citations }))
+          }
         }
         setStreaming(false)
         setStreamingText('')
         activeRequestIdRef.current = null
       } else if (event.kind === 'error') {
+        pendingCitationsRef.current = []
         setMessages((prev) => [
           ...prev,
           {
@@ -133,8 +157,12 @@ export function AiChatPane({
   }, [messages, streamingText])
 
   const maxChars = aiSettings?.maxDocumentContextChars ?? 12000
-  const docChars = documentContent.length
-  const isTruncated = includeDoc && docChars > maxChars
+  const docChars = includeDoc ? documentContent.length : 0
+  const enabledRefs = references.filter((item) => item.enabled)
+  const refChars = enabledRefs.reduce((sum, item) => sum + item.charCount, 0)
+  const budget = computeContextBudget({ docChars, refChars, maxContextChars: maxChars })
+  const budgetPercent = Math.min(100, Math.round(budget.usageRatio * 100))
+  const refBudgetChars = Math.max(2000, Math.floor(maxChars * 0.6))
 
   const statusLabel = (() => {
     if (!aiSettings) return '未连接模型'
@@ -165,17 +193,29 @@ export function AiChatPane({
         createdAtMs: Date.now()
       }
 
-      const built = buildChatMessages(
-        messages,
-        trimmed,
-        includeDoc ? documentContent : '',
-        maxChars
-      )
-
       setMessages((prev) => [...prev, userMessage])
       setInput('')
       setStreaming(true)
       setStreamingText('')
+
+      let retrievedExcerpts: RetrievedExcerpt[] = []
+      if (enabledRefs.length > 0) {
+        try {
+          const retrieval = await window.litheDesk.retrieveReferences(trimmed, refBudgetChars)
+          retrievedExcerpts = retrieval.excerpts
+        } catch (err) {
+          onError(err instanceof Error ? err.message : '检索参考资料失败，已忽略参考资料继续对话。')
+        }
+      }
+      pendingCitationsRef.current = retrievedExcerpts
+
+      const built = buildChatMessages(
+        messages,
+        trimmed,
+        includeDoc ? documentContent : '',
+        maxChars,
+        retrievedExcerpts
+      )
 
       const requestId = createId('chat')
       activeRequestIdRef.current = requestId
@@ -189,13 +229,25 @@ export function AiChatPane({
       } catch (err) {
         if (activeRequestIdRef.current === requestId) {
           activeRequestIdRef.current = null
+          pendingCitationsRef.current = []
           setStreaming(false)
           setStreamingText('')
           onError(err instanceof Error ? err.message : '启动对话失败，请检查模型设置。')
         }
       }
     },
-    [aiSettings, documentContent, includeDoc, maxChars, messages, onError, onOpenSettings, streaming]
+    [
+      aiSettings,
+      documentContent,
+      enabledRefs.length,
+      includeDoc,
+      maxChars,
+      messages,
+      onError,
+      onOpenSettings,
+      refBudgetChars,
+      streaming
+    ]
   )
 
   const handleStop = useCallback(() => {
@@ -210,9 +262,11 @@ export function AiChatPane({
       activeRequestIdRef.current = null
       void window.litheDesk.abortAiStream(reqId).catch(() => {})
     }
+    pendingCitationsRef.current = []
     setStreaming(false)
     setStreamingText('')
     setMessages([])
+    setCitationsByMsgId({})
   }, [])
 
   const handleInsertAtCursor = useCallback(
@@ -279,14 +333,30 @@ export function AiChatPane({
           />
           <span>附带当前文档全文</span>
         </label>
-        {includeDoc && (
-          <span
-            className={`ai-chat-budget ${isTruncated ? 'ai-chat-budget--warn' : ''}`}
-            title={isTruncated ? `超出上限 ${maxChars} 字，已自动截断` : `预算上限 ${maxChars} 字`}
-          >
-            {isTruncated ? `已截断 ${maxChars}/${docChars} 字` : `${docChars}/${maxChars} 字`}
+        <span
+          className={`ai-chat-budget ai-chat-budget--${budget.level}`}
+          title={`正文 ${budget.docChars} 字 + 参考资料 ${budget.refChars} 字 / 上限 ${budget.maxContextChars} 字`}
+        >
+          ~{budget.estimatedTokens}/{budget.maxEstimatedTokens} tok
+        </span>
+      </div>
+
+      <div className="ai-budget-wrap" aria-label="上下文与 Token 预算">
+        <div className="ai-budget-track">
+          <div
+            className={`ai-budget-fill ai-budget-fill--${budget.level}`}
+            style={{ width: `${budgetPercent}%` }}
+          />
+        </div>
+        <div className="ai-budget-caption">
+          <span>
+            正文 {budget.docChars} 字 · 资料 {budget.refChars} 字
+            {enabledRefs.length > 0 ? `（${enabledRefs.length}份）` : ''}
           </span>
-        )}
+          {budget.level === 'overflow' && (
+            <span className="ai-budget-warn-text">超限将自动检索/截断</span>
+          )}
+        </div>
       </div>
 
       <div className="ai-chat-chips">
@@ -309,33 +379,60 @@ export function AiChatPane({
             向本地写作助手提问，或点击上方快捷指令分析当前文档。
           </div>
         ) : (
-          messages.map((msg) => (
-            <div key={msg.id} className={`ai-chat-msg ai-chat-msg--${msg.role}`}>
-              <div className="ai-chat-msg-text">{msg.content}</div>
-              {msg.role === 'assistant' && (
-                <div className="ai-chat-msg-actions">
-                  <button
-                    type="button"
-                    className="ai-chat-action-btn"
-                    onClick={() => handleInsertAtCursor(msg.content)}
-                    title="插入光标处（支持 Ctrl+Z 撤销）"
-                  >
-                    <ArrowDownToLine size={12} />
-                    <span>插入光标处</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="ai-chat-action-btn"
-                    onClick={() => void handleCopy(msg.id, msg.content)}
-                    title="复制回复"
-                  >
-                    <Copy size={12} />
-                    <span>{copiedId === msg.id ? '已复制' : '复制'}</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ))
+          messages.map((msg) => {
+            const citations = msg.role === 'assistant' ? (citationsByMsgId[msg.id] ?? []) : []
+            return (
+              <div key={msg.id} className={`ai-chat-msg ai-chat-msg--${msg.role}`}>
+                <div className="ai-chat-msg-text">{msg.content}</div>
+                {citations.length > 0 && (
+                  <details className="ai-citations">
+                    <summary className="ai-citations-summary">
+                      本次引用来源（{citations.length}）
+                    </summary>
+                    <ul className="ai-citations-list">
+                      {citations.map((item) => (
+                        <li key={item.chunkId} className="ai-citations-item">
+                          <span className="ai-citations-name" title={item.fileName}>
+                            {item.fileName}
+                          </span>
+                          {item.pageOrSection && (
+                            <span className="ai-citations-loc">{item.pageOrSection}</span>
+                          )}
+                          <span
+                            className={`ai-citations-mode ai-citations-mode--${item.mode}`}
+                          >
+                            {item.mode === 'direct' ? '直喂' : 'BM25'}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                {msg.role === 'assistant' && (
+                  <div className="ai-chat-msg-actions">
+                    <button
+                      type="button"
+                      className="ai-chat-action-btn"
+                      onClick={() => handleInsertAtCursor(msg.content)}
+                      title="插入光标处（支持 Ctrl+Z 撤销）"
+                    >
+                      <ArrowDownToLine size={12} />
+                      <span>插入光标处</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="ai-chat-action-btn"
+                      onClick={() => void handleCopy(msg.id, msg.content)}
+                      title="复制回复"
+                    >
+                      <Copy size={12} />
+                      <span>{copiedId === msg.id ? '已复制' : '复制'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          })
         )}
 
         {streaming && (

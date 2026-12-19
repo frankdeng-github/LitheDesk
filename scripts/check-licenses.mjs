@@ -2,6 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+const LEGACY_LICENSE_OVERRIDES = {
+  // legacy "license": "BSD" string, verified verbatim BSD-2-Clause in LICENSE file
+  'duck@0.1.12': 'BSD-2-Clause'
+}
+
 const ALLOWED_LICENSES = new Set([
   'MIT',
   'Apache-2.0',
@@ -16,6 +21,8 @@ const ALLOWED_LICENSES = new Set([
   'Zlib',
   'MIT-0',
   'SIL-OFL-1.1',
+  'OFL-1.1',
+  'PSF-2.0',
   'WTFPL',
   'CC-BY-4.0'
 ])
@@ -246,7 +253,7 @@ export function scanNodeModulesLicenses(rootDir) {
     seenPackages.add(key)
     total++
 
-    const license = readPackageLicense(pkgJson)
+    const license = LEGACY_LICENSE_OVERRIDES[key] ?? readPackageLicense(pkgJson)
     const evaluation = evaluateSpdxExpression(license)
     if (!evaluation.allowed) {
       violations.push({

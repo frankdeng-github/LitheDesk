@@ -22,7 +22,16 @@ export const IPC_CHANNELS = {
   AI_TEST_CONNECTION: 'ai:test-connection',
   AI_STREAM_START: 'ai:stream-start',
   AI_STREAM_ABORT: 'ai:stream-abort',
-  AI_STREAM_EVENT: 'ai:stream-event'
+  AI_STREAM_EVENT: 'ai:stream-event',
+  REF_ADD_FILES: 'ref:add-files',
+  REF_ADD_PATHS: 'ref:add-paths',
+  REF_LIST: 'ref:list',
+  REF_TOGGLE: 'ref:toggle',
+  REF_REMOVE: 'ref:remove',
+  REF_RETRIEVE: 'ref:retrieve',
+  EXPORT_DETECT_FONTS: 'export:detect-fonts',
+  EXPORT_DOCX: 'export:docx',
+  EXPORT_PDF: 'export:pdf'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
@@ -125,6 +134,90 @@ export interface AiStreamEvent {
   blockedByOfflineLock?: boolean
 }
 
+export type ReferenceFileKind = 'docx' | 'pdf' | 'txt' | 'md'
+
+export interface ReferenceChunk {
+  id: string
+  refId: string
+  fileName: string
+  index: number
+  text: string
+  pageOrSection?: string
+}
+
+export interface ReferenceDocSummary {
+  id: string
+  path: string
+  fileName: string
+  kind: ReferenceFileKind
+  enabled: boolean
+  charCount: number
+  chunkCount: number
+  pageCount?: number
+  isLikelyScannedPdf: boolean
+  warning?: string
+  parseDurationMs: number
+  addedAtMs: number
+}
+
+export interface RetrievedExcerpt {
+  refId: string
+  chunkId: string
+  fileName: string
+  text: string
+  mode: 'direct' | 'bm25'
+  score: number
+  pageOrSection?: string
+}
+
+export interface ReferenceRetrievalResult {
+  mode: 'none' | 'direct' | 'bm25'
+  excerpts: RetrievedExcerpt[]
+  usedChars: number
+  budgetChars: number
+  totalEnabledChars: number
+  retrievalMs: number
+}
+
+export type ExportTemplateId = 'official-gb9704' | 'modern-report'
+
+export type ExportFontMode = 'open-source' | 'system-gb9704'
+
+export interface ExportSettings {
+  defaultTemplateId: ExportTemplateId
+  defaultFontMode: ExportFontMode
+  includePageNumbers: boolean
+}
+
+export interface DetectedFontsInfo {
+  hasGb9704Set: boolean
+  matchedGbFonts: string[]
+  missingGbFonts: string[]
+  openSourceFonts: string[]
+  bundledOflFiles: string[]
+}
+
+export interface ExportOptions {
+  markdown: string
+  title?: string
+  documentPath?: string | null
+  templateId: ExportTemplateId
+  fontMode: ExportFontMode
+  includePageNumbers: boolean
+  suggestedFileName?: string
+}
+
+export interface ExportResult {
+  ok: boolean
+  canceled?: boolean
+  outputPath?: string
+  format: 'docx' | 'pdf'
+  durationMs: number
+  bytes?: number
+  warning?: string
+  error?: string
+}
+
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system'
   fontSize: number
@@ -135,6 +228,7 @@ export interface AppSettings {
   lastWorkspacePath: string | null
   recentFiles: string[]
   ai: AiSettings
+  export: ExportSettings
 }
 
 export interface OfflineGuardStats {
@@ -184,4 +278,14 @@ export interface LitheDeskApi {
   startAiStream: (request: AiStreamStartRequest) => Promise<void>
   abortAiStream: (requestId: string) => Promise<void>
   onAiStreamEvent: (callback: (event: AiStreamEvent) => void) => () => void
+  getPathForFile: (file: File) => string
+  addReferenceFiles: () => Promise<ReferenceDocSummary[]>
+  addReferencePaths: (paths: string[]) => Promise<ReferenceDocSummary[]>
+  listReferences: () => Promise<ReferenceDocSummary[]>
+  toggleReference: (refId: string, enabled: boolean) => Promise<ReferenceDocSummary[]>
+  removeReference: (refId: string) => Promise<ReferenceDocSummary[]>
+  retrieveReferences: (query: string, budgetChars?: number) => Promise<ReferenceRetrievalResult>
+  detectExportFonts: () => Promise<DetectedFontsInfo>
+  exportDocx: (options: ExportOptions) => Promise<ExportResult>
+  exportPdf: (options: ExportOptions) => Promise<ExportResult>
 }

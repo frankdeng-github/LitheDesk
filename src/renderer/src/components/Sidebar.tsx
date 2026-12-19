@@ -1,21 +1,27 @@
 import {
-  ChevronRight,
   FilePlus2,
   FileText,
   Folder,
   FolderOpen
 } from 'lucide-react'
-import type { WorkspaceEntry } from '@shared/ipc'
+import type { ReferenceDocSummary, WorkspaceEntry } from '@shared/ipc'
+import { ReferencePanel } from './ReferencePanel'
 
 interface SidebarProps {
   workspacePath: string | null
   tree: WorkspaceEntry[]
   recentFiles: string[]
   activePath: string | null
+  references: ReferenceDocSummary[]
+  referencesBusy: boolean
   onOpenFolder: () => void
   onOpenFile: () => void
   onCreateDocument: () => void
   onSelectFile: (filePath: string) => void
+  onAddReferenceFiles: () => void
+  onDropReferencePaths: (paths: string[]) => void
+  onToggleReference: (refId: string, enabled: boolean) => void
+  onRemoveReference: (refId: string) => void
 }
 
 function getBaseName(filePath: string): string {
@@ -75,10 +81,16 @@ export function Sidebar({
   tree,
   recentFiles,
   activePath,
+  references,
+  referencesBusy,
   onOpenFolder,
   onOpenFile,
   onCreateDocument,
-  onSelectFile
+  onSelectFile,
+  onAddReferenceFiles,
+  onDropReferencePaths,
+  onToggleReference,
+  onRemoveReference
 }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label="文件侧边栏">
@@ -152,15 +164,14 @@ export function Sidebar({
         )}
       </div>
 
-      <details className="sidebar-footer">
-        <summary>
-          <ChevronRight size={12} />
-          <span>参考资料（阶段三）</span>
-        </summary>
-        <p className="sidebar-footer-note">
-          后续版本将在此处提供本地 PDF 与资料引用面板。
-        </p>
-      </details>
+      <ReferencePanel
+        references={references}
+        busy={referencesBusy}
+        onAddFiles={onAddReferenceFiles}
+        onDropPaths={onDropReferencePaths}
+        onToggle={onToggleReference}
+        onRemove={onRemoveReference}
+      />
     </aside>
   )
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Editor } from '@tiptap/react'
-import type { AiSettings } from '@shared/ipc'
+import type { AiSettings, ReferenceDocSummary } from '@shared/ipc'
 import { AiChatPane } from './AiChatPane'
 
 interface HeadingItem {
@@ -13,6 +13,7 @@ interface RightOutlinePaneProps {
   editor: Editor | null
   documentContent: string
   aiSettings: AiSettings | null
+  references: ReferenceDocSummary[]
   onOpenSettings: () => void
   onError: (message: string) => void
 }
@@ -40,6 +41,7 @@ export function RightOutlinePane({
   editor,
   documentContent,
   aiSettings,
+  references,
   onOpenSettings,
   onError
 }: RightOutlinePaneProps) {
@@ -121,6 +123,7 @@ export function RightOutlinePane({
           editor={editor}
           documentContent={documentContent}
           aiSettings={aiSettings}
+          references={references}
           onOpenSettings={onOpenSettings}
           onError={onError}
         />

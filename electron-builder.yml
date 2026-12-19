@@ -23,6 +23,7 @@ linux:
   target:
     - AppImage
     - deb
+    - rpm
   category: Office
   icon: build/icon.png
   maintainer: LitheDesk Contributors <opensource@lithedesk.dev>

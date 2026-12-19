@@ -8,7 +8,7 @@
 - [ ] 4. **类型检查与单元测试全绿**：执行 `pnpm typecheck` 与 `pnpm test`，全部通过且无新增 `.skip`。
 - [ ] 5. **Electron 冒烟验证通过**：执行 `pnpm smoke:electron`，确认主进程安全基线、`lithe-asset://` 与纯离线安全锁正常。
 - [ ] 6. **性能基准已复核**：执行 `pnpm bench`，更新并核对 [PERFORMANCE_BENCHMARK.md](./PERFORMANCE_BENCHMARK.md) 中的实测基线与预算差异。
-- [ ] 7. **Linux 本地打包与实测**：执行 `pnpm dist:linux`，在本地启动 AppImage / deb 实测打开工作区、编辑保存、AI 探测与导出流程。
+- [ ] 7. **Linux 本地/CI 打包与实测**：执行 `pnpm dist:linux`（或在 Fedora 本机无 `libxcrypt-compat` 时执行 `pnpm dist:linux:appimage`），确认 GitHub Actions 产出 `.AppImage`、`.deb` 与 Fedora `.rpm`，并在本地实测打开工作区、编辑保存、AI 探测与导出流程。
 - [ ] 8. **Windows CI 产物验证**：确认 GitHub Actions / Windows CI 已成功产出 NSIS 安装包（`pnpm dist:win`）并通过基础安装启动检查。
 - [ ] 9. **文档与版本号同步**：确认 `package.json`、[README.md](../README.md)、[SPEC.md](../SPEC.md)、[ROADMAP.md](../ROADMAP.md) 中的版本号与变更说明一致。
 - [ ] 10. **受控 Tag 发版与归档**：通过 PR 合并至受保护 `main` 后再打正式版本 Tag（如 `v0.1.0`），并将最终验收报告留存于 `outputs/`（不提交进 Git）。

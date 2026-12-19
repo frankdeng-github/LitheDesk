@@ -67,8 +67,11 @@ pnpm preview
 # Electron 冒烟验证
 pnpm smoke:electron
 
-# Linux 本地打包（AppImage / deb）
+# Linux 打包（AppImage / deb / rpm，需系统安装 rpm 工具；deb 需 libcrypt.so.1）
 pnpm dist:linux
+
+# Linux AppImage 打包（Fedora 本机免装 libxcrypt-compat 推荐）
+pnpm dist:linux:appimage
 
 # Linux 目录产物（用于快速验证）
 pnpm dist:linux:dir
@@ -76,6 +79,17 @@ pnpm dist:linux:dir
 # Windows NSIS 安装包构建（通常在 Windows CI 执行）
 pnpm dist:win
 ```
+
+### 发布安装包矩阵（GitHub Releases）
+
+打 `v*` Tag 后，GitHub Actions 会自动产出全部 4 种安装包：
+
+| 平台 | 文件 | 说明 |
+| --- | --- | --- |
+| Windows (x64) | `LitheDesk-*-setup.exe` | NSIS 安装包（简体中文 / 英文） |
+| Linux (通用免安装) | `LitheDesk-*.AppImage` | 赋执行权限即可直接运行（Fedora / Ubuntu 等通用） |
+| Fedora / RHEL | `lithedesk-*.rpm` | 原生包：`sudo dnf install ./lithedesk-*.rpm` |
+| Debian / Ubuntu | `lithedesk_*.deb` | 原生包：`sudo apt install ./lithedesk_*.deb` |
 
 ## 文档导航
 

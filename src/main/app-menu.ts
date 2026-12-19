@@ -42,7 +42,8 @@ export function buildAppMenuTemplate(
         { label: '重置缩放', role: 'resetZoom' },
         { label: '切换全屏', role: 'togglefullscreen' },
         { type: 'separator' },
-        { label: 'AI 模型设置…', accelerator: 'CmdOrCtrl+,', click: () => onCommand('open-settings') }
+        { label: 'AI 模型设置…', accelerator: 'CmdOrCtrl+,', click: () => onCommand('open-settings') },
+        { label: '检查更新…', click: () => onCommand('check-updates') }
       ]
     }
   ]

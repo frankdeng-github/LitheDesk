@@ -1,4 +1,21 @@
 import type { EditorFontFamilyId } from './editor-fonts'
+import type {
+  PackageKind,
+  UpdateAssetInfo,
+  UpdateCheckResult,
+  UpdateCheckSource,
+  UpdateDownloadProgressEvent,
+  UpdateSettings
+} from './update-policy'
+
+export type {
+  PackageKind,
+  UpdateAssetInfo,
+  UpdateCheckResult,
+  UpdateCheckSource,
+  UpdateDownloadProgressEvent,
+  UpdateSettings
+}
 
 export const IPC_CHANNELS = {
   OPEN_FOLDER: 'workspace:open-folder',
@@ -34,7 +51,15 @@ export const IPC_CHANNELS = {
   REF_RETRIEVE: 'ref:retrieve',
   EXPORT_DETECT_FONTS: 'export:detect-fonts',
   EXPORT_DOCX: 'export:docx',
-  EXPORT_PDF: 'export:pdf'
+  EXPORT_PDF: 'export:pdf',
+  UPDATE_GET_VERSION: 'update:get-version',
+  UPDATE_CHECK: 'update:check',
+  UPDATE_DOWNLOAD_START: 'update:download-start',
+  UPDATE_DOWNLOAD_ABORT: 'update:download-abort',
+  UPDATE_DOWNLOAD_PROGRESS: 'update:download-progress',
+  UPDATE_OPEN_RELEASE_PAGE: 'update:open-release-page',
+  UPDATE_REVEAL_DOWNLOADED: 'update:reveal-downloaded',
+  UPDATE_LAUNCH_INSTALLER: 'update:launch-installer'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
@@ -52,6 +77,7 @@ export type MenuCommand =
   | 'toggle-typewriter-mode'
   | 'open-export'
   | 'open-settings'
+  | 'check-updates'
 
 export interface WorkspaceEntry {
   name: string
@@ -242,6 +268,7 @@ export interface AppSettings {
   onboardingCompleted: boolean
   ai: AiSettings
   export: ExportSettings
+  update: UpdateSettings
 }
 
 export interface OfflineGuardStats {
@@ -302,4 +329,14 @@ export interface LitheDeskApi {
   detectExportFonts: () => Promise<DetectedFontsInfo>
   exportDocx: (options: ExportOptions) => Promise<ExportResult>
   exportPdf: (options: ExportOptions) => Promise<ExportResult>
+  getAppVersion: () => Promise<string>
+  checkForUpdates: (source: UpdateCheckSource) => Promise<UpdateCheckResult>
+  downloadUpdateAsset: (asset: UpdateAssetInfo) => Promise<{ ok: boolean; error?: string }>
+  abortUpdateDownload: () => Promise<void>
+  onUpdateDownloadProgress: (
+    callback: (event: UpdateDownloadProgressEvent) => void
+  ) => () => void
+  openUpdateReleasePage: (url?: string) => Promise<void>
+  revealDownloadedUpdate: () => Promise<boolean>
+  launchDownloadedInstaller: () => Promise<{ ok: boolean; error?: string }>
 }

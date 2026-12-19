@@ -50,6 +50,7 @@ describe('buildAppMenuTemplate', () => {
     clickByLabel('切换左侧文件栏')
     clickByLabel('切换右侧大纲 / AI')
     clickByLabel('AI 模型设置…')
+    clickByLabel('检查更新…')
 
     expect(received).toEqual([
       'new-document',
@@ -60,7 +61,8 @@ describe('buildAppMenuTemplate', () => {
       'open-export',
       'toggle-sidebar',
       'toggle-outline',
-      'open-settings'
+      'open-settings',
+      'check-updates'
     ])
   })
 })

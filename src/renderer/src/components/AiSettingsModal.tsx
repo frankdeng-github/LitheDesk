@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Eye, EyeOff, RefreshCw, X } from 'lucide-react'
 import { describeWritingStyle } from '@shared/ai-prompts'
-import type { AiModelInfo, AiProbeResult, AiProviderMode, AiSettings } from '@shared/ipc'
+import type {
+  AiModelInfo,
+  AiProbeResult,
+  AiProviderMode,
+  AiSettings,
+  UpdateSettings
+} from '@shared/ipc'
 
 interface AiSettingsModalProps {
   open: boolean
   aiSettings: AiSettings | null
   offlineLock: boolean
+  appVersion?: string
+  updateSettings?: UpdateSettings | null
+  onToggleAutoCheckUpdates?: (enabled: boolean) => void
+  onCheckUpdates?: () => void
   onClose: () => void
   onSave: (next: AiSettings) => Promise<void>
   onOpenOnboarding?: () => void
@@ -36,6 +46,10 @@ export function AiSettingsModal({
   open,
   aiSettings,
   offlineLock,
+  appVersion,
+  updateSettings,
+  onToggleAutoCheckUpdates,
+  onCheckUpdates,
   onClose,
   onSave,
   onOpenOnboarding
@@ -380,6 +394,34 @@ export function AiSettingsModal({
             </div>
             <p className="settings-style-detail">{writingStyle.detail}</p>
           </div>
+
+          {onCheckUpdates && (
+            <div className="settings-update-card">
+              <div className="settings-style-header">
+                <span className="settings-label">软件更新</span>
+                {appVersion && (
+                  <span className="settings-style-value">当前版本 v{appVersion}</span>
+                )}
+              </div>
+              <div className="settings-update-row">
+                <label className="ai-chat-toggle">
+                  <input
+                    type="checkbox"
+                    checked={updateSettings?.autoCheckOnStartup ?? true}
+                    onChange={(e) => onToggleAutoCheckUpdates?.(e.target.checked)}
+                  />
+                  <span>解锁联网后，启动时自动检查新版本</span>
+                </label>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={onCheckUpdates}
+                >
+                  立即检查更新
+                </button>
+              </div>
+            </div>
+          )}
 
           {testResult && (
             <div

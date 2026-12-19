@@ -13,6 +13,10 @@ import type {
   ReferenceDocSummary,
   SaveResult,
   StartupMetrics,
+  UpdateAssetInfo,
+  UpdateCheckResult,
+  UpdateDownloadProgressEvent,
+  UpdateSettings,
   WorkspaceEntry
 } from '@shared/ipc'
 import { countChineseDocumentStats } from '@shared/word-count'
@@ -26,6 +30,7 @@ import { Sidebar } from './components/Sidebar'
 import { StatusBar } from './components/StatusBar'
 import { TitleBar } from './components/TitleBar'
 import { Toolbar } from './components/Toolbar'
+import { UpdateModal } from './components/UpdateModal'
 import { toDisplayImageUrl } from './editor/markdown-codec'
 import { useAutoSave } from './hooks/useAutoSave'
 import { useTheme } from './hooks/useTheme'
@@ -67,6 +72,14 @@ export function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [newDocGuardOpen, setNewDocGuardOpen] = useState(false)
+  const [appVersion, setAppVersion] = useState('')
+  const [updateSettings, setUpdateSettings] = useState<UpdateSettings | null>(null)
+  const [updateModalOpen, setUpdateModalOpen] = useState(false)
+  const [updateChecking, setUpdateChecking] = useState(false)
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
+  const [updateDownloadProgress, setUpdateDownloadProgress] =
+    useState<UpdateDownloadProgressEvent | null>(null)
+  const autoCheckedRef = useRef(false)
   const [references, setReferences] = useState<ReferenceDocSummary[]>([])
   const [referencesBusy, setReferencesBusy] = useState(false)
   const [offlineStats, setOfflineStats] = useState<OfflineGuardStats | null>(null)
@@ -176,12 +189,13 @@ export function App() {
     let active = true
     const init = async () => {
       try {
-        const [settings, stats, m, refs, untitledDraft] = await Promise.all([
+        const [settings, stats, m, refs, untitledDraft, version] = await Promise.all([
           window.litheDesk.getSettings(),
           window.litheDesk.getOfflineStats(),
           window.litheDesk.getMetrics(),
           window.litheDesk.listReferences(),
-          window.litheDesk.loadDraft('__untitled__').catch(() => null)
+          window.litheDesk.loadDraft('__untitled__').catch(() => null),
+          window.litheDesk.getAppVersion().catch(() => '')
         ])
         if (!active) return
         setThemeLocal(settings.theme)
@@ -189,10 +203,34 @@ export function App() {
         setOfflineLock(settings.offlineLock)
         setAiSettings(settings.ai)
         setExportSettings(settings.export)
+        setUpdateSettings(settings.update)
+        setAppVersion(version)
         setRecentFiles(settings.recentFiles ?? [])
         setOfflineStats(stats)
         setMetrics(m)
         setReferences(refs)
+        if (
+          !autoCheckedRef.current &&
+          !settings.offlineLock &&
+          settings.update?.autoCheckOnStartup
+        ) {
+          autoCheckedRef.current = true
+          window.setTimeout(() => {
+            void window.litheDesk
+              .checkForUpdates('auto')
+              .then((res) => {
+                if (
+                  res.status === 'update-available' &&
+                  res.latestVersion &&
+                  res.latestVersion !== settings.update?.ignoredVersion
+                ) {
+                  setUpdateResult(res)
+                  setUpdateModalOpen(true)
+                }
+              })
+              .catch(() => {})
+          }, 2000)
+        }
         if (untitledDraft && untitledDraft.content.trim().length > 0) {
           const restoredName = untitledDraft.title || DEFAULT_UNTITLED_NAME
           docCounterRef.current += 1
@@ -540,6 +578,71 @@ export function App() {
     setIsDirty(true)
   }, [])
 
+  const handleManualCheckUpdates = useCallback(async () => {
+    setUpdateModalOpen(true)
+    setUpdateChecking(true)
+    setUpdateDownloadProgress(null)
+    try {
+      const res = await window.litheDesk.checkForUpdates('manual')
+      setUpdateResult(res)
+    } catch {
+      setUpdateResult({
+        status: 'error',
+        currentVersion: appVersion,
+        error: '检查更新失败，请稍后重试。'
+      })
+    } finally {
+      setUpdateChecking(false)
+    }
+  }, [appVersion])
+
+  const handleToggleAutoCheckUpdates = useCallback(
+    (enabled: boolean) => {
+      const next: UpdateSettings = {
+        autoCheckOnStartup: enabled,
+        ignoredVersion: updateSettings?.ignoredVersion ?? null
+      }
+      setUpdateSettings(next)
+      void window.litheDesk.updateSettings({ update: next }).catch((err) => {
+        reportError(err instanceof Error ? err.message : '保存更新设置失败。')
+      })
+    },
+    [reportError, updateSettings]
+  )
+
+  const handleIgnoreUpdateVersion = useCallback(
+    (version: string) => {
+      const next: UpdateSettings = {
+        autoCheckOnStartup: updateSettings?.autoCheckOnStartup ?? true,
+        ignoredVersion: version
+      }
+      setUpdateSettings(next)
+      setUpdateModalOpen(false)
+      void window.litheDesk.updateSettings({ update: next }).catch(() => {})
+      setInfoNotice({
+        message: `已忽略版本 v${version}，后续仍可通过「视图 → 检查更新…」手动检查。`
+      })
+    },
+    [updateSettings]
+  )
+
+  const handleStartUpdateDownload = useCallback((asset: UpdateAssetInfo) => {
+    setUpdateDownloadProgress({
+      state: 'downloading',
+      fileName: asset.name,
+      downloadedBytes: 0,
+      totalBytes: asset.sizeBytes,
+      packageKind: asset.kind
+    })
+    void window.litheDesk.downloadUpdateAsset(asset).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    return window.litheDesk.onUpdateDownloadProgress((event) => {
+      setUpdateDownloadProgress(event)
+    })
+  }, [])
+
   // Subscribe to native menu commands
   useEffect(() => {
     return window.litheDesk.onMenuCommand((command) => {
@@ -552,8 +655,17 @@ export function App() {
       else if (command === 'toggle-outline') setOutlineOpen((v) => !v)
       else if (command === 'open-export') setExportOpen(true)
       else if (command === 'open-settings') setSettingsOpen(true)
+      else if (command === 'check-updates') void handleManualCheckUpdates()
     })
-  }, [content, handleCreateDocument, handleOpenFile, handleOpenFolder, handleSaveAs, saveNow])
+  }, [
+    content,
+    handleCreateDocument,
+    handleManualCheckUpdates,
+    handleOpenFile,
+    handleOpenFolder,
+    handleSaveAs,
+    saveNow
+  ])
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -717,6 +829,13 @@ export function App() {
         open={settingsOpen}
         aiSettings={aiSettings}
         offlineLock={offlineLock}
+        appVersion={appVersion}
+        updateSettings={updateSettings}
+        onToggleAutoCheckUpdates={handleToggleAutoCheckUpdates}
+        onCheckUpdates={() => {
+          setSettingsOpen(false)
+          void handleManualCheckUpdates()
+        }}
         onClose={() => setSettingsOpen(false)}
         onSave={handleSaveAiSettings}
         onOpenOnboarding={() => {
@@ -749,6 +868,21 @@ export function App() {
         onSaveAndCreate={() => void handleSaveAndCreateNew()}
         onDiscardAndCreate={() => void handleDiscardAndCreateNew()}
         onCancel={() => setNewDocGuardOpen(false)}
+      />
+
+      <UpdateModal
+        open={updateModalOpen}
+        checking={updateChecking}
+        result={updateResult}
+        downloadProgress={updateDownloadProgress}
+        onClose={() => setUpdateModalOpen(false)}
+        onRetryCheck={() => void handleManualCheckUpdates()}
+        onStartDownload={handleStartUpdateDownload}
+        onCancelDownload={() => void window.litheDesk.abortUpdateDownload()}
+        onOpenReleasePage={(url) => void window.litheDesk.openUpdateReleasePage(url)}
+        onRevealDownloaded={() => void window.litheDesk.revealDownloadedUpdate()}
+        onLaunchInstaller={() => void window.litheDesk.launchDownloadedInstaller()}
+        onIgnoreVersion={handleIgnoreUpdateVersion}
       />
     </div>
   )

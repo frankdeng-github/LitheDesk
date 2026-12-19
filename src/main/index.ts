@@ -9,6 +9,7 @@ import { registerIpcHandlers } from './ipc-handlers'
 import { loadAppSettings } from './metadata-store'
 import { installOfflineGuard } from './offline-guard'
 import { createReferenceManager } from './reference-service'
+import { createUpdateService, type UpdateService } from './update-service'
 
 const mainStartEpochMs = Date.now()
 
@@ -20,6 +21,7 @@ registerAssetSchemePrivileged()
 
 let mainWindow: BrowserWindow | null = null
 let activeAiService: AiService | null = null
+let activeUpdateService: UpdateService | null = null
 const allowedAssetRoots = new Set<string>()
 const metrics: StartupMetrics = {
   appStartMs: mainStartEpochMs,
@@ -111,6 +113,7 @@ function createWindow(): BrowserWindow {
 
   win.on('closed', () => {
     activeAiService?.abortAll()
+    activeUpdateService?.abortDownload()
     if (mainWindow === win) {
       mainWindow = null
     }
@@ -139,6 +142,17 @@ app.whenReady().then(async () => {
   const aiService = createAiService({ checkUrl: (url) => offlineGuard.checkUrl(url) })
   activeAiService = aiService
   const referenceManager = createReferenceManager()
+  const updateService = createUpdateService({
+    currentVersion: app.getVersion(),
+    getDownloadsDir: () => app.getPath('downloads'),
+    isOfflineLockEnabled: () => offlineGuard.getStats().enabled,
+    onProgress: (event) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send(IPC_CHANNELS.UPDATE_DOWNLOAD_PROGRESS, event)
+      }
+    }
+  })
+  activeUpdateService = updateService
   const bundledFontsDir = path.join(app.getAppPath(), 'resources', 'fonts')
   registerAssetProtocol(() => Array.from(allowedAssetRoots))
 
@@ -150,6 +164,7 @@ app.whenReady().then(async () => {
     offlineGuard,
     aiService,
     referenceManager,
+    updateService,
     allowedAssetRoots,
     metrics,
     onEditorReady: () => {
@@ -171,6 +186,7 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   activeAiService?.abortAll()
+  activeUpdateService?.abortDownload()
   if (process.platform !== 'darwin') {
     app.quit()
   }

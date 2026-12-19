@@ -93,7 +93,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Package Linux AppImage and deb
+      - name: Install rpm packaging tools
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - name: Package Linux AppImage, deb, and rpm
         run: pnpm dist:linux
 
       - name: Upload Linux artifacts
@@ -103,6 +106,7 @@ jobs:
           path: |
             dist/*.AppImage
             dist/*.deb
+            dist/*.rpm
 
       - name: Publish to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -111,3 +115,4 @@ jobs:
           files: |
             dist/*.AppImage
             dist/*.deb
+            dist/*.rpm

@@ -1,0 +1,10 @@
+---
+description: Local jj + Forgejo workflow rules for AI coding agents
+alwaysApply: true
+---
+
+- Use `jj` (colocated mode) for local edits: `jj status`, `jj new`, `jj undo` to revert mistakes, `jj squash` to clean up trial commits, `jj describe -m "..."`.
+- For parallel tasks, use `jj workspace add "$TMPDIR/<repo>-ws-<task>"`.
+- Push ONLY `ai/<task-slug>` bookmarks to local Forgejo: `jj git push --remote forgejo -b ai/<task-slug>` and open a PR with `devflow-pr`.
+- NEVER push directly to `main`, NEVER push directly to GitHub `origin`, and NEVER self-merge PRs.
+- Follow `2026-11-11` Test-First policy: production CVM writes require explicit user authorization.

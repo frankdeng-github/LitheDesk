@@ -1,0 +1,47 @@
+name: sync-main-to-github
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+jobs:
+  sync:
+    runs-on: shell
+    steps:
+      - name: Sync protected main/tags to upstream
+        run: |
+          GITHUB_REPO="${{ vars.UPSTREAM_GITHUB_REPO }}"
+          SYNC_TARGET_URL="${{ vars.SYNC_TARGET_URL }}"
+
+          if [ -z "$GITHUB_REPO" ] && [ -z "$SYNC_TARGET_URL" ]; then
+            echo "Local-only repository (no UPSTREAM_GITHUB_REPO configured); skipping upstream sync."
+            exit 0
+          fi
+
+          git config --global --add safe.directory "$PWD"
+          git clone --no-checkout "http://x-access-token:${{ github.token }}@forgejo:3000/${{ github.repository }}.git" .
+          git fetch origin "${{ github.sha }}"
+          git checkout --detach "${{ github.sha }}"
+
+          if [ -n "$GITHUB_REPO" ]; then
+            TOKEN="${{ secrets.GITHUB_SYNC_TOKEN }}"
+            if [ -z "$TOKEN" ]; then
+              echo "GITHUB_REPO is set ($GITHUB_REPO) but secrets.GITHUB_SYNC_TOKEN is missing." >&2
+              exit 1
+            fi
+            TARGET="https://x-access-token:${TOKEN}@github.com/${GITHUB_REPO}.git"
+          else
+            TOKEN="${{ secrets.SYNC_TARGET_TOKEN }}"
+            TOKEN="${TOKEN:-${{ github.token }}}"
+            TARGET=$(echo "$SYNC_TARGET_URL" | sed "s|://|://x-access-token:${TOKEN}@|")
+          fi
+
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            git push "$TARGET" "HEAD:refs/tags/${{ github.ref_name }}"
+          else
+            git push "$TARGET" "HEAD:refs/heads/main"
+          fi
+          echo "Synced ${{ github.ref_name }} (${{ github.sha }}) to upstream."

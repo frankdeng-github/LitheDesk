@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "stack": "python",
+  "ui_globs": [
+    "web/src/**",
+    "frontend/src/**"
+  ],
+  "protected_paths": [
+    "AGENTS.md",
+    ".harness.json",
+    ".arch-baseline.json",
+    ".codex/deployment-target.json",
+    "docs/TEST_FIRST_DEPLOYMENT.md",
+    "scripts/verify*.py",
+    "scripts/arch_guard.py",
+    ".git/hooks/*",
+    ".github/workflows/**",
+    ".forgejo/workflows/**"
+  ],
+  "verify": {
+    "fast": [
+      "python3",
+      "scripts/verify.py",
+      "--fast"
+    ]
+  },
+  "bwrap": {
+    "allow_loopback_for_ui": false
+  }
+}

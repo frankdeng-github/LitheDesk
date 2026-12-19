@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - "ai/**"
+      - "feat/**"
+      - "fix/**"
+      - "dev"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    runs-on: ci
+    steps:
+      - name: Checkout repository from internal Forgejo
+        run: |
+          git config --global --add safe.directory "$PWD"
+          git clone --no-checkout "http://x-access-token:${{ github.token }}@forgejo:3000/${{ github.repository }}.git" .
+          git fetch --depth=1 origin "${{ github.sha }}"
+          git checkout --detach "${{ github.sha }}"
+
+      - name: Run repository verification
+        run: |
+          if [ -f scripts/verify.py ]; then
+            python3 scripts/verify.py --fast
+          elif [ -d tests ]; then
+            pytest -q tests/
+          else
+            echo "No scripts/verify.py or tests/ found; skipping."
+          fi

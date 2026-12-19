@@ -26,6 +26,19 @@ linux:
   category: Office
   icon: build/icon.png
   maintainer: LitheDesk Contributors <opensource@lithedesk.dev>
+  desktop:
+    entry:
+      GenericName: AI Writing Studio
+      GenericName[zh_CN]: AI 写作工作台
+      Comment[zh_CN]: 本地优先、纯离线可用的 AI 中文写作与规范成稿工作台
+
+deb:
+  fpm:
+    - build/dev.lithedesk.app.metainfo.xml=/usr/share/metainfo/dev.lithedesk.app.metainfo.xml
+
+rpm:
+  fpm:
+    - build/dev.lithedesk.app.metainfo.xml=/usr/share/metainfo/dev.lithedesk.app.metainfo.xml
 
 win:
   target:

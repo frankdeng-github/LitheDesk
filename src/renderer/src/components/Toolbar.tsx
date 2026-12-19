@@ -1,0 +1,195 @@
+import type { Editor } from '@tiptap/react'
+import {
+  Bold,
+  Columns,
+  Heading1,
+  Heading2,
+  Heading3,
+  ImagePlus,
+  Italic,
+  List,
+  ListOrdered,
+  Pilcrow,
+  Quote,
+  Redo2,
+  Rows,
+  Strikethrough,
+  Table2,
+  Trash2,
+  Undo2
+} from 'lucide-react'
+
+interface ToolbarProps {
+  editor: Editor | null
+  onInsertImage: () => void
+}
+
+export function Toolbar({ editor, onInsertImage }: ToolbarProps) {
+  if (!editor) {
+    return <div className="toolbar" aria-label="格式工具栏" />
+  }
+
+  const inTable = editor.isActive('table')
+
+  return (
+    <div className="toolbar" role="toolbar" aria-label="格式工具栏">
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('paragraph') ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().setParagraph().run()}
+        title="正文"
+      >
+        <Pilcrow size={14} />
+      </button>
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('heading', { level: 1 }) ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+        title="标题 1"
+      >
+        <Heading1 size={14} />
+      </button>
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('heading', { level: 2 }) ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+        title="标题 2"
+      >
+        <Heading2 size={14} />
+      </button>
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('heading', { level: 3 }) ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+        title="标题 3"
+      >
+        <Heading3 size={14} />
+      </button>
+
+      <div className="toolbar-sep" />
+
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('bold') ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().toggleBold().run()}
+        title="加粗"
+      >
+        <Bold size={14} />
+      </button>
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('italic') ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().toggleItalic().run()}
+        title="斜体"
+      >
+        <Italic size={14} />
+      </button>
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('strike') ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().toggleStrike().run()}
+        title="删除线"
+      >
+        <Strikethrough size={14} />
+      </button>
+
+      <div className="toolbar-sep" />
+
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('bulletList') ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().toggleBulletList().run()}
+        title="无序列表"
+      >
+        <List size={14} />
+      </button>
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('orderedList') ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().toggleOrderedList().run()}
+        title="有序列表"
+      >
+        <ListOrdered size={14} />
+      </button>
+      <button
+        type="button"
+        className={`icon-btn ${editor.isActive('blockquote') ? 'icon-btn--active' : ''}`}
+        onClick={() => editor.chain().focus().toggleBlockquote().run()}
+        title="引用"
+      >
+        <Quote size={14} />
+      </button>
+
+      <div className="toolbar-sep" />
+
+      <button
+        type="button"
+        className="icon-btn"
+        onClick={() =>
+          editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+        }
+        title="插入表格"
+      >
+        <Table2 size={14} />
+      </button>
+      {inTable && (
+        <>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => editor.chain().focus().addRowAfter().run()}
+            title="下方插入行"
+          >
+            <Rows size={14} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => editor.chain().focus().addColumnAfter().run()}
+            title="右侧插入列"
+          >
+            <Columns size={14} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => editor.chain().focus().deleteTable().run()}
+            title="删除表格"
+          >
+            <Trash2 size={14} />
+          </button>
+        </>
+      )}
+
+      <button
+        type="button"
+        className="icon-btn"
+        onClick={onInsertImage}
+        title="插入本地图片"
+      >
+        <ImagePlus size={14} />
+      </button>
+
+      <div className="toolbar-sep" />
+
+      <button
+        type="button"
+        className="icon-btn"
+        disabled={!editor.can().undo()}
+        onClick={() => editor.chain().focus().undo().run()}
+        title="撤销"
+      >
+        <Undo2 size={14} />
+      </button>
+      <button
+        type="button"
+        className="icon-btn"
+        disabled={!editor.can().redo()}
+        onClick={() => editor.chain().focus().redo().run()}
+        title="重做"
+      >
+        <Redo2 size={14} />
+      </button>
+    </div>
+  )
+}

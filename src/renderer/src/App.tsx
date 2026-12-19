@@ -1,0 +1,408 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Editor } from '@tiptap/react'
+import type {
+  AiSettings,
+  DocumentPayload,
+  OfflineGuardStats,
+  StartupMetrics,
+  WorkspaceEntry
+} from '@shared/ipc'
+import { countChineseDocumentStats } from '@shared/word-count'
+import { AiSettingsModal } from './components/AiSettingsModal'
+import { EditorCanvas } from './components/EditorCanvas'
+import { RightOutlinePane } from './components/RightOutlinePane'
+import { Sidebar } from './components/Sidebar'
+import { StatusBar } from './components/StatusBar'
+import { TitleBar } from './components/TitleBar'
+import { Toolbar } from './components/Toolbar'
+import { toDisplayImageUrl } from './editor/markdown-codec'
+import { useAutoSave } from './hooks/useAutoSave'
+import { useTheme } from './hooks/useTheme'
+
+const DEFAULT_UNTITLED_NAME = '未命名文档.md'
+
+function getDirName(filePath: string | null): string | null {
+  if (!filePath) return null
+  const idx = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'))
+  return idx >= 0 ? filePath.slice(0, idx) : null
+}
+
+function getBaseName(filePath: string): string {
+  const parts = filePath.split(/[\\/]/)
+  return parts[parts.length - 1] || filePath
+}
+
+export function App() {
+  const [editor, setEditor] = useState<Editor | null>(null)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [outlineOpen, setOutlineOpen] = useState(true)
+
+  const [workspacePath, setWorkspacePath] = useState<string | null>(null)
+  const [tree, setTree] = useState<WorkspaceEntry[]>([])
+  const [recentFiles, setRecentFiles] = useState<string[]>([])
+
+  const [documentKey, setDocumentKey] = useState('initial-untitled')
+  const [documentPath, setDocumentPath] = useState<string | null>(null)
+  const [fileName, setFileName] = useState(DEFAULT_UNTITLED_NAME)
+  const [content, setContent] = useState('')
+  const [initialMarkdown, setInitialMarkdown] = useState('')
+  const [isDirty, setIsDirty] = useState(false)
+
+  const [offlineLock, setOfflineLock] = useState(true)
+  const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [offlineStats, setOfflineStats] = useState<OfflineGuardStats | null>(null)
+  const [metrics, setMetrics] = useState<StartupMetrics | null>(null)
+  const [lastSaveMs, setLastSaveMs] = useState<number | null>(null)
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+
+  const { theme, setThemeLocal, cycleTheme } = useTheme('system')
+  const docCounterRef = useRef(0)
+
+  const reportError = useCallback((message: string) => {
+    setErrorMessage(message)
+  }, [])
+
+  const applyDocumentPayload = useCallback((payload: DocumentPayload) => {
+    const nextText = payload.hasDraft && payload.draftContent !== undefined
+      ? payload.draftContent
+      : payload.content
+    docCounterRef.current += 1
+    setDocumentKey(`doc-${docCounterRef.current}-${payload.path}`)
+    setDocumentPath(payload.path)
+    setFileName(payload.name)
+    setInitialMarkdown(nextText)
+    setContent(nextText)
+    setIsDirty(Boolean(payload.hasDraft))
+    setErrorMessage(null)
+  }, [])
+
+  const handleSaved = useCallback((savedPath: string, durationMs: number) => {
+    setIsDirty(false)
+    setLastSaveMs(durationMs)
+    setDocumentPath(savedPath)
+    setFileName(getBaseName(savedPath))
+    setErrorMessage(null)
+  }, [])
+
+  const handleSaveAs = useCallback(
+    async (text: string) => {
+      const result = await window.litheDesk.saveDocumentAs(text, fileName)
+      if (!result) return
+      if (result.ok) {
+        handleSaved(result.path, result.durationMs)
+        if (workspacePath) {
+          const updatedTree = await window.litheDesk.getWorkspaceTree(workspacePath)
+          setTree(updatedTree)
+        }
+      } else {
+        reportError(result.error || '另存为失败，请重试。')
+      }
+    },
+    [fileName, handleSaved, reportError, workspacePath]
+  )
+
+  const { saveStatus, saveNow } = useAutoSave({
+    documentPath,
+    content,
+    isDirty,
+    debounceMs: 1500,
+    onSaved: handleSaved,
+    onError: reportError,
+    onRequestSaveAs: handleSaveAs
+  })
+
+  const refreshTree = useCallback(
+    async (folderPath: string | null) => {
+      if (!folderPath) {
+        setTree([])
+        return
+      }
+      try {
+        const entries = await window.litheDesk.getWorkspaceTree(folderPath)
+        setTree(entries)
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '读取文件夹失败。')
+      }
+    },
+    [reportError]
+  )
+
+  useEffect(() => {
+    let active = true
+    const init = async () => {
+      try {
+        const [settings, stats, m] = await Promise.all([
+          window.litheDesk.getSettings(),
+          window.litheDesk.getOfflineStats(),
+          window.litheDesk.getMetrics()
+        ])
+        if (!active) return
+        setThemeLocal(settings.theme)
+        setOfflineLock(settings.offlineLock)
+        setAiSettings(settings.ai)
+        setRecentFiles(settings.recentFiles ?? [])
+        setOfflineStats(stats)
+        setMetrics(m)
+        if (settings.lastWorkspacePath) {
+          setWorkspacePath(settings.lastWorkspacePath)
+          void refreshTree(settings.lastWorkspacePath)
+        }
+      } catch {
+        // Initial load may fail in degraded environments
+      }
+    }
+    void init()
+    return () => {
+      active = false
+    }
+  }, [refreshTree, setThemeLocal])
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void window.litheDesk
+        .getOfflineStats()
+        .then(setOfflineStats)
+        .catch(() => {})
+      void window.litheDesk
+        .getMetrics()
+        .then(setMetrics)
+        .catch(() => {})
+    }, 5000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const handleOpenFolder = useCallback(async () => {
+    try {
+      const folder = await window.litheDesk.openFolder()
+      if (!folder) return
+      setWorkspacePath(folder)
+      await refreshTree(folder)
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : '打开文件夹失败。')
+    }
+  }, [refreshTree, reportError])
+
+  const handleOpenFile = useCallback(async () => {
+    try {
+      const payload = await window.litheDesk.openSingleFile()
+      if (!payload) return
+      applyDocumentPayload(payload)
+      setRecentFiles((prev) => [payload.path, ...prev.filter((p) => p !== payload.path)].slice(0, 10))
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : '打开文件失败。')
+    }
+  }, [applyDocumentPayload, reportError])
+
+  const handleSelectFile = useCallback(
+    async (filePath: string) => {
+      try {
+        const payload = await window.litheDesk.readDocument(filePath)
+        applyDocumentPayload(payload)
+        setRecentFiles((prev) => [payload.path, ...prev.filter((p) => p !== payload.path)].slice(0, 10))
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '读取文档失败。')
+      }
+    },
+    [applyDocumentPayload, reportError]
+  )
+
+  const handleCreateDocument = useCallback(async () => {
+    if (!workspacePath) {
+      docCounterRef.current += 1
+      setDocumentKey(`untitled-${docCounterRef.current}`)
+      setDocumentPath(null)
+      setFileName(DEFAULT_UNTITLED_NAME)
+      setInitialMarkdown('')
+      setContent('')
+      setIsDirty(false)
+      return
+    }
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
+      const payload = await window.litheDesk.createDocument(workspacePath, `新建文档-${stamp}.md`)
+      applyDocumentPayload(payload)
+      await refreshTree(workspacePath)
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : '新建文档失败。')
+    }
+  }, [applyDocumentPayload, refreshTree, reportError, workspacePath])
+
+  const handleInsertImage = useCallback(async () => {
+    if (!editor) return
+    if (!documentPath) {
+      reportError('请先保存当前文档，再插入本地图片。')
+      return
+    }
+    try {
+      const relativePath = await window.litheDesk.importImage(documentPath)
+      if (!relativePath) return
+      const displayUrl = toDisplayImageUrl(relativePath, getDirName(documentPath))
+      editor.chain().focus().setImage({ src: displayUrl, alt: getBaseName(relativePath) }).run()
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : '插入图片失败。')
+    }
+  }, [documentPath, editor, reportError])
+
+  const handleToggleOfflineLock = useCallback(async () => {
+    const next = !offlineLock
+    setOfflineLock(next)
+    try {
+      await window.litheDesk.updateSettings({ offlineLock: next })
+      const stats = await window.litheDesk.getOfflineStats()
+      setOfflineStats(stats)
+    } catch (err) {
+      reportError(err instanceof Error ? err.message : '更新离线安全锁状态失败。')
+    }
+  }, [offlineLock, reportError])
+
+  const handleSaveAiSettings = useCallback(
+    async (next: AiSettings) => {
+      try {
+        const updated = await window.litheDesk.updateSettings({ ai: next })
+        setAiSettings(updated.ai)
+        const stats = await window.litheDesk.getOfflineStats()
+        setOfflineStats(stats)
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '保存 AI 模型设置失败。')
+      }
+    },
+    [reportError]
+  )
+
+  const handleMarkdownChange = useCallback((nextMarkdown: string) => {
+    setContent(nextMarkdown)
+    setIsDirty(true)
+  }, [])
+
+  // Subscribe to native menu commands
+  useEffect(() => {
+    return window.litheDesk.onMenuCommand((command) => {
+      if (command === 'new-document') void handleCreateDocument()
+      else if (command === 'open-file') void handleOpenFile()
+      else if (command === 'open-folder') void handleOpenFolder()
+      else if (command === 'save') void saveNow()
+      else if (command === 'save-as') void handleSaveAs(content)
+      else if (command === 'toggle-sidebar') setSidebarOpen((v) => !v)
+      else if (command === 'open-settings') setSettingsOpen(true)
+    })
+  }, [content, handleCreateDocument, handleOpenFile, handleOpenFolder, handleSaveAs, saveNow])
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = event.ctrlKey || event.metaKey
+      if (!mod) return
+      const key = event.key.toLowerCase()
+      if (key === 's') {
+        event.preventDefault()
+        if (event.shiftKey) void handleSaveAs(content)
+        else void saveNow()
+      } else if (key === 'n') {
+        event.preventDefault()
+        void handleCreateDocument()
+      } else if (key === 'o') {
+        event.preventDefault()
+        if (event.shiftKey) void handleOpenFolder()
+        else void handleOpenFile()
+      } else if (event.key === '\\') {
+        event.preventDefault()
+        setSidebarOpen((v) => !v)
+      } else if (event.key === ',') {
+        event.preventDefault()
+        setSettingsOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [content, handleCreateDocument, handleOpenFile, handleOpenFolder, handleSaveAs, saveNow])
+
+  const stats = useMemo(() => countChineseDocumentStats(content), [content])
+
+  return (
+    <div className="app-shell">
+      <TitleBar
+        fileName={fileName}
+        isDirty={isDirty}
+        saveStatus={saveStatus}
+        sidebarOpen={sidebarOpen}
+        outlineOpen={outlineOpen}
+        theme={theme}
+        offlineLock={offlineLock}
+        offlineStats={offlineStats}
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        onToggleOutline={() => setOutlineOpen((v) => !v)}
+        onCycleTheme={cycleTheme}
+        onToggleOfflineLock={() => void handleToggleOfflineLock()}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      {errorMessage && (
+        <div className="error-banner" role="alert">
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            className="error-banner-close"
+            onClick={() => setErrorMessage(null)}
+          >
+            关闭
+          </button>
+        </div>
+      )}
+
+      <div className="workspace-body">
+        {sidebarOpen && (
+          <Sidebar
+            workspacePath={workspacePath}
+            tree={tree}
+            recentFiles={recentFiles}
+            activePath={documentPath}
+            onOpenFolder={() => void handleOpenFolder()}
+            onOpenFile={() => void handleOpenFile()}
+            onCreateDocument={() => void handleCreateDocument()}
+            onSelectFile={(path) => void handleSelectFile(path)}
+          />
+        )}
+
+        <div className="center-column">
+          <Toolbar editor={editor} onInsertImage={() => void handleInsertImage()} />
+          <EditorCanvas
+            documentKey={documentKey}
+            documentPath={documentPath}
+            initialMarkdown={initialMarkdown}
+            aiSettings={aiSettings}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onEditorReady={setEditor}
+            onMarkdownChange={handleMarkdownChange}
+            onError={reportError}
+          />
+        </div>
+
+        {outlineOpen && (
+          <RightOutlinePane
+            editor={editor}
+            documentContent={content}
+            aiSettings={aiSettings}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onError={reportError}
+          />
+        )}
+      </div>
+
+      <StatusBar
+        stats={stats}
+        documentPath={documentPath}
+        coldStartMs={metrics?.coldStartMs ?? null}
+        lastSaveMs={lastSaveMs ?? metrics?.lastAtomicSaveMs ?? null}
+      />
+
+      <AiSettingsModal
+        open={settingsOpen}
+        aiSettings={aiSettings}
+        offlineLock={offlineLock}
+        onClose={() => setSettingsOpen(false)}
+        onSave={handleSaveAiSettings}
+      />
+    </div>
+  )
+}

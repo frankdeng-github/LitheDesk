@@ -1,0 +1,379 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import type { Editor } from '@tiptap/react'
+import {
+  ArrowDownToLine,
+  Copy,
+  Send,
+  Settings,
+  Square,
+  Trash2
+} from 'lucide-react'
+import { buildChatMessages } from '@shared/ai-prompts'
+import type { AiChatMessage, AiProbeResult, AiSettings } from '@shared/ipc'
+
+interface AiChatPaneProps {
+  editor: Editor | null
+  documentContent: string
+  aiSettings: AiSettings | null
+  onOpenSettings: () => void
+  onError: (message: string) => void
+}
+
+const QUICK_PROMPTS: ReadonlyArray<{ label: string; prompt: string }> = [
+  { label: '提炼大纲', prompt: '请根据当前文档内容，提炼清晰的多级结构化大纲。' },
+  { label: '生成摘要', prompt: '请为当前文档生成一段 150 字以内的核心摘要。' },
+  {
+    label: '公文规范体检',
+    prompt: '请从用词严谨性、结构完整性、标点规范与错别字角度，对当前文档进行公文规范体检并给出具体修改建议。'
+  },
+  { label: '梳理要点', prompt: '请梳理当前文档的关键结论与行动要点，以要点列表形式输出。' }
+]
+
+function createId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+export function AiChatPane({
+  editor,
+  documentContent,
+  aiSettings,
+  onOpenSettings,
+  onError
+}: AiChatPaneProps) {
+  const [messages, setMessages] = useState<AiChatMessage[]>([])
+  const [input, setInput] = useState('')
+  const [includeDoc, setIncludeDoc] = useState(true)
+  const [streaming, setStreaming] = useState(false)
+  const [streamingText, setStreamingText] = useState('')
+  const [probeInfo, setProbeInfo] = useState<AiProbeResult | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
+
+  const activeRequestIdRef = useRef<string | null>(null)
+  const streamingTextRef = useRef('')
+  const listEndRef = useRef<HTMLDivElement>(null)
+  const probedRef = useRef(false)
+
+  streamingTextRef.current = streamingText
+
+  // Lazy probe Ollama once on mount
+  useEffect(() => {
+    if (probedRef.current) return
+    probedRef.current = true
+    if (!aiSettings || aiSettings.provider === 'ollama') {
+      void window.litheDesk
+        .probeOllama(aiSettings?.ollamaBaseUrl)
+        .then(setProbeInfo)
+        .catch(() => {})
+    }
+  }, [aiSettings])
+
+  // Subscribe to stream events
+  useEffect(() => {
+    return window.litheDesk.onAiStreamEvent((event) => {
+      if (!activeRequestIdRef.current || event.requestId !== activeRequestIdRef.current) {
+        return
+      }
+      if (event.kind === 'delta') {
+        if (event.delta) {
+          setStreamingText((prev) => prev + event.delta)
+        } else if (event.fullText !== undefined) {
+          setStreamingText(event.fullText)
+        }
+      } else if (event.kind === 'done') {
+        const finalText = event.fullText ?? streamingTextRef.current
+        if (finalText.trim()) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: createId('assistant'),
+              role: 'assistant',
+              content: finalText,
+              createdAtMs: Date.now()
+            }
+          ])
+        }
+        setStreaming(false)
+        setStreamingText('')
+        activeRequestIdRef.current = null
+      } else if (event.kind === 'aborted') {
+        const partial = streamingTextRef.current
+        if (partial.trim()) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: createId('assistant'),
+              role: 'assistant',
+              content: `${partial}\n（已停止生成）`,
+              createdAtMs: Date.now()
+            }
+          ])
+        }
+        setStreaming(false)
+        setStreamingText('')
+        activeRequestIdRef.current = null
+      } else if (event.kind === 'error') {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: createId('assistant'),
+            role: 'assistant',
+            content: `生成失败：${event.error || '无法连接模型服务，请检查模型设置。'}`,
+            createdAtMs: Date.now()
+          }
+        ])
+        setStreaming(false)
+        setStreamingText('')
+        activeRequestIdRef.current = null
+      }
+    })
+  }, [])
+
+  useEffect(() => {
+    listEndRef.current?.scrollIntoView({ block: 'end' })
+  }, [messages, streamingText])
+
+  const maxChars = aiSettings?.maxDocumentContextChars ?? 12000
+  const docChars = documentContent.length
+  const isTruncated = includeDoc && docChars > maxChars
+
+  const statusLabel = (() => {
+    if (!aiSettings) return '未连接模型'
+    if (aiSettings.provider === 'ollama') {
+      if (probeInfo && !probeInfo.reachable) return 'Ollama 未连接'
+      if (aiSettings.model.trim()) return `Ollama · ${aiSettings.model}`
+      return 'Ollama · 未选模型'
+    }
+    if (aiSettings.model.trim()) return `兼容端点 · ${aiSettings.model}`
+    return '未连接模型'
+  })()
+
+  const sendPrompt = useCallback(
+    async (text: string) => {
+      const trimmed = text.trim()
+      if (!trimmed || streaming) return
+
+      if (!aiSettings || !aiSettings.model.trim()) {
+        onError('请先在模型设置中选择或配置可用模型。')
+        onOpenSettings()
+        return
+      }
+
+      const userMessage: AiChatMessage = {
+        id: createId('user'),
+        role: 'user',
+        content: trimmed,
+        createdAtMs: Date.now()
+      }
+
+      const built = buildChatMessages(
+        messages,
+        trimmed,
+        includeDoc ? documentContent : '',
+        maxChars
+      )
+
+      setMessages((prev) => [...prev, userMessage])
+      setInput('')
+      setStreaming(true)
+      setStreamingText('')
+
+      const requestId = createId('chat')
+      activeRequestIdRef.current = requestId
+
+      try {
+        await window.litheDesk.startAiStream({
+          requestId,
+          mode: 'chat',
+          messages: built.messages
+        })
+      } catch (err) {
+        if (activeRequestIdRef.current === requestId) {
+          activeRequestIdRef.current = null
+          setStreaming(false)
+          setStreamingText('')
+          onError(err instanceof Error ? err.message : '启动对话失败，请检查模型设置。')
+        }
+      }
+    },
+    [aiSettings, documentContent, includeDoc, maxChars, messages, onError, onOpenSettings, streaming]
+  )
+
+  const handleStop = useCallback(() => {
+    const reqId = activeRequestIdRef.current
+    if (!reqId) return
+    void window.litheDesk.abortAiStream(reqId).catch(() => {})
+  }, [])
+
+  const handleClear = useCallback(() => {
+    const reqId = activeRequestIdRef.current
+    if (reqId) {
+      activeRequestIdRef.current = null
+      void window.litheDesk.abortAiStream(reqId).catch(() => {})
+    }
+    setStreaming(false)
+    setStreamingText('')
+    setMessages([])
+  }, [])
+
+  const handleInsertAtCursor = useCallback(
+    (content: string) => {
+      if (!editor) return
+      editor.chain().focus().insertContent(content).run()
+    },
+    [editor]
+  )
+
+  const handleCopy = useCallback(
+    async (id: string, content: string) => {
+      try {
+        await navigator.clipboard.writeText(content)
+        setCopiedId(id)
+        window.setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1500)
+      } catch {
+        onError('复制失败，请手动选中复制。')
+      }
+    },
+    [onError]
+  )
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault()
+    void sendPrompt(input)
+  }
+
+  return (
+    <div className="ai-chat-pane">
+      <div className="ai-chat-status">
+        <span className="ai-chat-model" title={statusLabel}>
+          {statusLabel}
+        </span>
+        <div className="ai-chat-status-actions">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onOpenSettings}
+            title="打开模型设置 (Ctrl+,)"
+            aria-label="打开模型设置"
+          >
+            <Settings size={13} />
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={handleClear}
+            disabled={messages.length === 0 && !streaming}
+            title="清空对话"
+            aria-label="清空对话"
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+      </div>
+
+      <div className="ai-chat-context-row">
+        <label className="ai-chat-toggle">
+          <input
+            type="checkbox"
+            checked={includeDoc}
+            onChange={(e) => setIncludeDoc(e.target.checked)}
+          />
+          <span>附带当前文档全文</span>
+        </label>
+        {includeDoc && (
+          <span
+            className={`ai-chat-budget ${isTruncated ? 'ai-chat-budget--warn' : ''}`}
+            title={isTruncated ? `超出上限 ${maxChars} 字，已自动截断` : `预算上限 ${maxChars} 字`}
+          >
+            {isTruncated ? `已截断 ${maxChars}/${docChars} 字` : `${docChars}/${maxChars} 字`}
+          </span>
+        )}
+      </div>
+
+      <div className="ai-chat-chips">
+        {QUICK_PROMPTS.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            className="ai-chat-chip"
+            onClick={() => void sendPrompt(item.prompt)}
+            disabled={streaming}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="ai-chat-messages">
+        {messages.length === 0 && !streaming ? (
+          <div className="ai-chat-empty">
+            向本地写作助手提问，或点击上方快捷指令分析当前文档。
+          </div>
+        ) : (
+          messages.map((msg) => (
+            <div key={msg.id} className={`ai-chat-msg ai-chat-msg--${msg.role}`}>
+              <div className="ai-chat-msg-text">{msg.content}</div>
+              {msg.role === 'assistant' && (
+                <div className="ai-chat-msg-actions">
+                  <button
+                    type="button"
+                    className="ai-chat-action-btn"
+                    onClick={() => handleInsertAtCursor(msg.content)}
+                    title="插入光标处（支持 Ctrl+Z 撤销）"
+                  >
+                    <ArrowDownToLine size={12} />
+                    <span>插入光标处</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ai-chat-action-btn"
+                    onClick={() => void handleCopy(msg.id, msg.content)}
+                    title="复制回复"
+                  >
+                    <Copy size={12} />
+                    <span>{copiedId === msg.id ? '已复制' : '复制'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+
+        {streaming && (
+          <div className="ai-chat-msg ai-chat-msg--assistant">
+            <div className="ai-chat-msg-text">{streamingText || '正在思考…'}</div>
+          </div>
+        )}
+        <div ref={listEndRef} />
+      </div>
+
+      <form className="ai-chat-composer" onSubmit={handleSubmit}>
+        <textarea
+          className="ai-chat-textarea"
+          rows={2}
+          placeholder="输入问题，Enter 发送，Shift+Enter 换行…"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              void sendPrompt(input)
+            }
+          }}
+        />
+        <div className="ai-chat-composer-bar">
+          {streaming ? (
+            <button type="button" className="btn-secondary" onClick={handleStop}>
+              <Square size={12} />
+              <span>停止生成</span>
+            </button>
+          ) : (
+            <button type="submit" className="btn-primary" disabled={!input.trim()}>
+              <Send size={12} />
+              <span>发送</span>
+            </button>
+          )}
+        </div>
+      </form>
+    </div>
+  )
+}

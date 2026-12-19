@@ -2,14 +2,13 @@ import { createHash, randomBytes } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 
+import type { DraftRecord } from '@shared/ipc'
+
+export type { DraftRecord }
+
 export interface ImportedImageResult {
   relativePath: string
   absolutePath: string
-}
-
-export interface DraftRecord {
-  content: string
-  savedAtMs: number
 }
 
 const IMAGE_EXT_ALLOWLIST = new Set([
@@ -59,12 +58,16 @@ function draftFilePath(draftsDir: string, draftKey: string): string {
 export async function saveDraft(
   draftsDir: string,
   draftKey: string,
-  content: string
+  content: string,
+  title?: string
 ): Promise<void> {
   const target = draftFilePath(draftsDir, draftKey)
   const payload: DraftRecord = {
     content,
     savedAtMs: Date.now()
+  }
+  if (typeof title === 'string' && title.trim().length > 0) {
+    payload.title = title.trim()
   }
   await writeFileAtomic(target, JSON.stringify(payload))
 }
@@ -78,7 +81,11 @@ export async function loadDraft(
     const raw = await fs.readFile(target, 'utf8')
     const parsed = JSON.parse(raw) as Partial<DraftRecord>
     if (typeof parsed.content === 'string' && typeof parsed.savedAtMs === 'number') {
-      return { content: parsed.content, savedAtMs: parsed.savedAtMs }
+      const record: DraftRecord = { content: parsed.content, savedAtMs: parsed.savedAtMs }
+      if (typeof parsed.title === 'string') {
+        record.title = parsed.title
+      }
+      return record
     }
     return null
   } catch {

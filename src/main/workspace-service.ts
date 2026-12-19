@@ -130,6 +130,7 @@ export async function renameDocument(oldPath: string, newName: string): Promise<
 
 export async function openFolderDialog(win: BrowserWindow | null): Promise<string | null> {
   const options: Electron.OpenDialogOptions = {
+    title: '选择工作文件夹',
     properties: ['openDirectory']
   }
   const result = win
@@ -143,8 +144,9 @@ export async function openFolderDialog(win: BrowserWindow | null): Promise<strin
 
 export async function openMarkdownFileDialog(win: BrowserWindow | null): Promise<string | null> {
   const options: Electron.OpenDialogOptions = {
+    title: '打开 Markdown 文档',
     properties: ['openFile'],
-    filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'txt'] }]
+    filters: [{ name: 'Markdown 文档', extensions: ['md', 'markdown', 'txt'] }]
   }
   const result = win
     ? await dialog.showOpenDialog(win, options)
@@ -160,8 +162,9 @@ export async function saveMarkdownFileDialog(
   suggestedName?: string
 ): Promise<string | null> {
   const options: Electron.SaveDialogOptions = {
-    defaultPath: suggestedName || 'Untitled.md',
-    filters: [{ name: 'Markdown', extensions: ['md'] }]
+    title: '保存文档',
+    defaultPath: suggestedName || '未命名文档.md',
+    filters: [{ name: 'Markdown 文档', extensions: ['md'] }]
   }
   const result = win
     ? await dialog.showSaveDialog(win, options)
@@ -174,10 +177,11 @@ export async function saveMarkdownFileDialog(
 
 export async function openImageFileDialog(win: BrowserWindow | null): Promise<string | null> {
   const options: Electron.OpenDialogOptions = {
+    title: '选择图片',
     properties: ['openFile'],
     filters: [
       {
-        name: 'Images',
+        name: '图片文件',
         extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif']
       }
     ]

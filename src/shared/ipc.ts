@@ -1,3 +1,5 @@
+import type { EditorFontFamilyId } from './editor-fonts'
+
 export const IPC_CHANNELS = {
   OPEN_FOLDER: 'workspace:open-folder',
   GET_WORKSPACE_TREE: 'workspace:get-tree',
@@ -8,6 +10,7 @@ export const IPC_CHANNELS = {
   SAVE_DOCUMENT: 'document:save',
   SAVE_DOCUMENT_AS: 'document:save-as',
   SAVE_DRAFT: 'document:save-draft',
+  LOAD_DRAFT: 'document:load-draft',
   CLEAR_DRAFT: 'document:clear-draft',
   IMPORT_IMAGE: 'asset:import-image',
   IMPORT_IMAGE_FROM_BUFFER: 'asset:import-image-from-buffer',
@@ -43,9 +46,11 @@ export type MenuCommand =
   | 'save'
   | 'save-as'
   | 'toggle-sidebar'
+  | 'toggle-outline'
   | 'toggle-source-mode'
   | 'toggle-focus-mode'
   | 'toggle-typewriter-mode'
+  | 'open-export'
   | 'open-settings'
 
 export interface WorkspaceEntry {
@@ -63,6 +68,12 @@ export interface DocumentPayload {
   hasDraft: boolean
   draftContent?: string
   draftSavedAtMs?: number
+}
+
+export interface DraftRecord {
+  content: string
+  savedAtMs: number
+  title?: string
 }
 
 export interface SaveResult {
@@ -220,6 +231,7 @@ export interface ExportResult {
 
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system'
+  fontFamily: EditorFontFamilyId
   fontSize: number
   lineHeight: number
   offlineLock: boolean
@@ -259,7 +271,8 @@ export interface LitheDeskApi {
   readDocument: (filePath: string) => Promise<DocumentPayload>
   saveDocument: (filePath: string, content: string) => Promise<SaveResult>
   saveDocumentAs: (content: string, suggestedName?: string) => Promise<SaveResult | null>
-  saveDraft: (filePath: string, content: string) => Promise<void>
+  saveDraft: (filePath: string, content: string, title?: string) => Promise<void>
+  loadDraft: (filePath: string) => Promise<DraftRecord | null>
   clearDraft: (filePath: string) => Promise<void>
   importImage: (documentPath: string) => Promise<string | null>
   importImageFromBuffer: (

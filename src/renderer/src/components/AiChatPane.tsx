@@ -324,59 +324,10 @@ export function AiChatPane({
         </div>
       </div>
 
-      <div className="ai-chat-context-row">
-        <label className="ai-chat-toggle">
-          <input
-            type="checkbox"
-            checked={includeDoc}
-            onChange={(e) => setIncludeDoc(e.target.checked)}
-          />
-          <span>附带当前文档全文</span>
-        </label>
-        <span
-          className={`ai-chat-budget ai-chat-budget--${budget.level}`}
-          title={`正文 ${budget.docChars} 字 + 参考资料 ${budget.refChars} 字 / 上限 ${budget.maxContextChars} 字`}
-        >
-          ~{budget.estimatedTokens}/{budget.maxEstimatedTokens} tok
-        </span>
-      </div>
-
-      <div className="ai-budget-wrap" aria-label="上下文与 Token 预算">
-        <div className="ai-budget-track">
-          <div
-            className={`ai-budget-fill ai-budget-fill--${budget.level}`}
-            style={{ width: `${budgetPercent}%` }}
-          />
-        </div>
-        <div className="ai-budget-caption">
-          <span>
-            正文 {budget.docChars} 字 · 资料 {budget.refChars} 字
-            {enabledRefs.length > 0 ? `（${enabledRefs.length}份）` : ''}
-          </span>
-          {budget.level === 'overflow' && (
-            <span className="ai-budget-warn-text">超限将自动检索/截断</span>
-          )}
-        </div>
-      </div>
-
-      <div className="ai-chat-chips">
-        {QUICK_PROMPTS.map((item) => (
-          <button
-            key={item.label}
-            type="button"
-            className="ai-chat-chip"
-            onClick={() => void sendPrompt(item.prompt)}
-            disabled={streaming}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
       <div className="ai-chat-messages">
         {messages.length === 0 && !streaming ? (
           <div className="ai-chat-empty">
-            向本地写作助手提问，或点击上方快捷指令分析当前文档。
+            向本地写作助手提问，或点击下方快捷指令分析当前文档。
           </div>
         ) : (
           messages.map((msg) => {
@@ -443,34 +394,85 @@ export function AiChatPane({
         <div ref={listEndRef} />
       </div>
 
-      <form className="ai-chat-composer" onSubmit={handleSubmit}>
-        <textarea
-          className="ai-chat-textarea"
-          rows={2}
-          placeholder="输入问题，Enter 发送，Shift+Enter 换行…"
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault()
-              void sendPrompt(input)
-            }
-          }}
-        />
-        <div className="ai-chat-composer-bar">
-          {streaming ? (
-            <button type="button" className="btn-secondary" onClick={handleStop}>
-              <Square size={12} />
-              <span>停止生成</span>
+      <div className="ai-chat-dock">
+        <div className="ai-chat-chips">
+          {QUICK_PROMPTS.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              className="ai-chat-chip"
+              onClick={() => void sendPrompt(item.prompt)}
+              disabled={streaming}
+            >
+              {item.label}
             </button>
-          ) : (
-            <button type="submit" className="btn-primary" disabled={!input.trim()}>
-              <Send size={12} />
-              <span>发送</span>
-            </button>
-          )}
+          ))}
         </div>
-      </form>
+
+        <div className="ai-chat-context-row">
+          <label className="ai-chat-toggle">
+            <input
+              type="checkbox"
+              checked={includeDoc}
+              onChange={(e) => setIncludeDoc(e.target.checked)}
+            />
+            <span>附带当前文档全文</span>
+          </label>
+          <span
+            className={`ai-chat-budget ai-chat-budget--${budget.level}`}
+            title={`正文 ${budget.docChars} 字 + 参考资料 ${budget.refChars} 字 / 上限 ${budget.maxContextChars} 字`}
+          >
+            ~{budget.estimatedTokens}/{budget.maxEstimatedTokens} tok
+          </span>
+        </div>
+
+        <div className="ai-budget-wrap" aria-label="上下文与 Token 预算">
+          <div className="ai-budget-track">
+            <div
+              className={`ai-budget-fill ai-budget-fill--${budget.level}`}
+              style={{ width: `${budgetPercent}%` }}
+            />
+          </div>
+          <div className="ai-budget-caption">
+            <span>
+              正文 {budget.docChars} 字 · 资料 {budget.refChars} 字
+              {enabledRefs.length > 0 ? `（${enabledRefs.length}份）` : ''}
+            </span>
+            {budget.level === 'overflow' && (
+              <span className="ai-budget-warn-text">超限将自动检索/截断</span>
+            )}
+          </div>
+        </div>
+
+        <form className="ai-chat-composer" onSubmit={handleSubmit}>
+          <textarea
+            className="ai-chat-textarea"
+            rows={2}
+            placeholder="输入问题，Enter 发送，Shift+Enter 换行…"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                void sendPrompt(input)
+              }
+            }}
+          />
+          <div className="ai-chat-composer-bar">
+            {streaming ? (
+              <button type="button" className="btn-secondary" onClick={handleStop}>
+                <Square size={12} />
+                <span>停止生成</span>
+              </button>
+            ) : (
+              <button type="submit" className="btn-primary" disabled={!input.trim()}>
+                <Send size={12} />
+                <span>发送</span>
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
     </div>
   )
 }

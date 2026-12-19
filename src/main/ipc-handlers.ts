@@ -58,6 +58,10 @@ function addAssetRoot(roots: Set<string>, dirPath: string | null | undefined): v
   roots.add(path.resolve(dirPath))
 }
 
+function normalizeDraftKey(filePath: string): string {
+  return filePath === '__untitled__' ? '__untitled__' : path.resolve(filePath)
+}
+
 async function readDocumentWithDraft(
   filePath: string,
   draftsDir: string
@@ -218,13 +222,17 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
 
   ipcMain.handle(
     IPC_CHANNELS.SAVE_DRAFT,
-    async (_event, filePath: string, content: string) => {
-      await saveDraft(draftsDir, path.resolve(filePath), content)
+    async (_event, filePath: string, content: string, title?: string) => {
+      await saveDraft(draftsDir, normalizeDraftKey(filePath), content, title)
     }
   )
 
+  ipcMain.handle(IPC_CHANNELS.LOAD_DRAFT, async (_event, filePath: string) => {
+    return loadDraft(draftsDir, normalizeDraftKey(filePath))
+  })
+
   ipcMain.handle(IPC_CHANNELS.CLEAR_DRAFT, async (_event, filePath: string) => {
-    await clearDraft(draftsDir, path.resolve(filePath))
+    await clearDraft(draftsDir, normalizeDraftKey(filePath))
   })
 
   ipcMain.handle(IPC_CHANNELS.IMPORT_IMAGE, async (_event, documentPath: string) => {

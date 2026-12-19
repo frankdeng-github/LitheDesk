@@ -102,6 +102,21 @@
   color: var(--saved);
 }
 
+.status-pill--draft-saved {
+  background: var(--saved-soft);
+  color: var(--saved);
+}
+
+.status-pill--clickable {
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.status-pill--clickable:hover {
+  filter: brightness(0.96);
+}
+
 .status-pill--unsaved {
   background: var(--unsaved-soft);
   color: var(--unsaved);
@@ -179,6 +194,53 @@
   color: inherit;
   cursor: pointer;
   padding: 2px 6px;
+  font-size: 12px;
+}
+
+/* Info Banner */
+.info-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.info-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.info-banner-action {
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+  border-radius: 5px;
+  cursor: pointer;
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.info-banner-action:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.info-banner-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 2px 6px;
+  font-family: inherit;
   font-size: 12px;
 }
 
@@ -316,6 +378,61 @@
   flex-shrink: 0;
 }
 
+.toolbar-font-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.toolbar-font-select,
+.toolbar-font-select::picker(select) {
+  appearance: base-select;
+}
+
+.toolbar-font-select {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.toolbar-font-select:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.toolbar-font-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.toolbar-font-select::picker(select) {
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-paper);
+  color: var(--text-primary);
+  padding: 4px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+
+.toolbar-font-select option {
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.toolbar-font-select option:hover {
+  background: var(--bg-hover);
+}
+
 /* Editor Canvas */
 .canvas-scroll {
   flex: 1;
@@ -337,6 +454,7 @@
 
 .lithe-prosemirror {
   outline: none;
+  font-family: var(--editor-font-family, var(--font-sans));
   font-size: var(--editor-font-size);
   line-height: var(--editor-line-height);
   color: var(--text-primary);
@@ -600,6 +718,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
 }
 
 .ai-chat-model {
@@ -739,12 +859,71 @@
   color: var(--text-primary);
 }
 
+.ai-chat-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
 .ai-chat-composer {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
+  padding-top: 2px;
+}
+
+/* Native Modal Dialog */
+dialog.lithe-dialog {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg-paper);
+  color: var(--text-primary);
+  width: min(440px, calc(100vw - 32px));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.22);
+}
+
+dialog.lithe-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.lithe-dialog::backdrop {
+  background: rgba(15, 23, 32, 0.45);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.lithe-dialog-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lithe-dialog-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.lithe-dialog-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.lithe-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
 }
 
 .ai-chat-textarea {

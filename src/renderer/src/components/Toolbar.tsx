@@ -16,15 +16,24 @@ import {
   Strikethrough,
   Table2,
   Trash2,
+  Type,
   Undo2
 } from 'lucide-react'
+import { EDITOR_FONT_PRESETS, type EditorFontFamilyId } from '@shared/editor-fonts'
 
 interface ToolbarProps {
   editor: Editor | null
+  fontFamily: EditorFontFamilyId
+  onChangeFontFamily: (next: EditorFontFamilyId) => void
   onInsertImage: () => void
 }
 
-export function Toolbar({ editor, onInsertImage }: ToolbarProps) {
+export function Toolbar({
+  editor,
+  fontFamily,
+  onChangeFontFamily,
+  onInsertImage
+}: ToolbarProps) {
   if (!editor) {
     return <div className="toolbar" aria-label="格式工具栏" />
   }
@@ -190,6 +199,29 @@ export function Toolbar({ editor, onInsertImage }: ToolbarProps) {
       >
         <Redo2 size={14} />
       </button>
+
+      <div className="toolbar-sep" />
+
+      <label className="toolbar-font-wrap" title="切换编辑字体">
+        <Type size={13} aria-hidden="true" />
+        <select
+          className="toolbar-font-select"
+          name="editor-font-family"
+          aria-label="切换编辑字体"
+          value={fontFamily}
+          onChange={(e) => onChangeFontFamily(e.target.value as EditorFontFamilyId)}
+        >
+          {EDITOR_FONT_PRESETS.map((preset) => (
+            <option
+              key={preset.id}
+              value={preset.id}
+              style={{ fontFamily: preset.cssFamily }}
+            >
+              {preset.label}
+            </option>
+          ))}
+        </select>
+      </label>
     </div>
   )
 }

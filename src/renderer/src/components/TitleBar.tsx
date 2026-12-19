@@ -15,6 +15,7 @@ import type { ResolvedTheme } from '../hooks/useTheme'
 
 interface TitleBarProps {
   fileName: string
+  documentPath: string | null
   isDirty: boolean
   saveStatus: SaveStatus
   sidebarOpen: boolean
@@ -28,11 +29,13 @@ interface TitleBarProps {
   onToggleOfflineLock: () => void
   onOpenSettings: () => void
   onOpenExport: () => void
+  onSaveNow: () => void
   onRenameDocument: (newName: string) => void | Promise<void>
 }
 
 export function TitleBar({
   fileName,
+  documentPath,
   isDirty,
   saveStatus,
   sidebarOpen,
@@ -46,6 +49,7 @@ export function TitleBar({
   onToggleOfflineLock,
   onOpenSettings,
   onOpenExport,
+  onSaveNow,
   onRenameDocument
 }: TitleBarProps) {
   const [editing, setEditing] = useState(false)
@@ -106,7 +110,30 @@ export function TitleBar({
     : `纯离线安全锁已关闭（历史拦截 ${blockedCount} 次）`
 
   const statusLabel =
-    saveStatus === 'saving' ? '正在保存' : saveStatus === 'unsaved' ? '未保存' : '已保存'
+    saveStatus === 'saving'
+      ? '正在保存…'
+      : !documentPath && saveStatus === 'draft-saved'
+        ? '草稿已暂存'
+        : !documentPath && !isDirty
+          ? '空白草稿'
+          : saveStatus === 'unsaved'
+            ? !documentPath
+              ? '未保存'
+              : '待保存'
+            : '已自动保存'
+
+  const statusTooltip =
+    !documentPath && saveStatus === 'draft-saved'
+      ? '打字进度已自动暂存，重启不丢失；点击此处或按 Ctrl+S 保存为正式 .md 文件'
+      : !documentPath && !isDirty
+        ? '输入内容后会自动暂存进度；按 Ctrl+S 可存为正式文件'
+        : saveStatus === 'unsaved'
+          ? '点击立即保存 (Ctrl+S)'
+          : saveStatus === 'saving'
+            ? '正在写入本地磁盘…'
+            : `内容已自动保存至 ${documentPath}`
+
+  const statusClickable = !documentPath || saveStatus === 'unsaved'
 
   const ThemeIcon = resolvedTheme === 'dark' ? Moon : Sun
   const themeTooltip =
@@ -156,8 +183,23 @@ export function TitleBar({
             {fileName}
           </button>
         )}
-        {isDirty && <span className="dirty-dot" title="有未保存更改" />}
-        <span className={`status-pill status-pill--${saveStatus}`}>{statusLabel}</span>
+        {isDirty && saveStatus === 'unsaved' && (
+          <span className="dirty-dot" title="有未保存更改" />
+        )}
+        {statusClickable ? (
+          <button
+            type="button"
+            className={`status-pill status-pill--${saveStatus} status-pill--clickable`}
+            title={statusTooltip}
+            onClick={onSaveNow}
+          >
+            {statusLabel}
+          </button>
+        ) : (
+          <span className={`status-pill status-pill--${saveStatus}`} title={statusTooltip}>
+            {statusLabel}
+          </span>
+        )}
       </div>
 
       <div className="titlebar-right">

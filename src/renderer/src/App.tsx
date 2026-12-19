@@ -308,6 +308,11 @@ export function App() {
     [aiSettings, reportError]
   )
 
+  const handleDismissOnboarding = useCallback(() => {
+    setOnboardingOpen(false)
+    void window.litheDesk.updateSettings({ onboardingCompleted: true }).catch(() => {})
+  }, [])
+
   const handleOpenAiSettingsFromOnboarding = useCallback(() => {
     void handleCompleteOnboarding(undefined).then(() => {
       setSettingsOpen(true)
@@ -524,7 +529,7 @@ export function App() {
       <OnboardingModal
         open={onboardingOpen}
         aiSettings={aiSettings}
-        onClose={() => setOnboardingOpen(false)}
+        onClose={handleDismissOnboarding}
         onComplete={handleCompleteOnboarding}
         onOpenAiSettings={handleOpenAiSettingsFromOnboarding}
       />

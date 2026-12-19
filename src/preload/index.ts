@@ -79,6 +79,7 @@ const api: LitheDeskApi = {
   retrieveReferences: (query: string, budgetChars?: number) =>
     ipcRenderer.invoke(IPC_CHANNELS.REF_RETRIEVE, query, budgetChars),
   detectExportFonts: () => ipcRenderer.invoke(IPC_CHANNELS.EXPORT_DETECT_FONTS),
+  listLocalFonts: () => ipcRenderer.invoke(IPC_CHANNELS.FONT_LIST_LOCAL),
   exportDocx: (options: ExportOptions) =>
     ipcRenderer.invoke(IPC_CHANNELS.EXPORT_DOCX, options),
   exportPdf: (options: ExportOptions) =>

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Editor } from '@tiptap/react'
 import {
   DEFAULT_EDITOR_FONT_FAMILY,
-  getEditorFontPreset,
-  type EditorFontFamilyId
+  isEditorFontSelection,
+  resolveEditorFontCss,
+  type EditorFontSelection,
+  type LocalFontInfo
 } from '@shared/editor-fonts'
 import type {
   AiSettings,
@@ -31,6 +33,7 @@ import { StatusBar } from './components/StatusBar'
 import { TitleBar } from './components/TitleBar'
 import { Toolbar } from './components/Toolbar'
 import { UpdateModal } from './components/UpdateModal'
+import { isFontRenderingHealthy } from './editor/font-health'
 import { toDisplayImageUrl } from './editor/markdown-codec'
 import { useAutoSave } from './hooks/useAutoSave'
 import { useTheme } from './hooks/useTheme'
@@ -65,7 +68,8 @@ export function App() {
   const [isDirty, setIsDirty] = useState(false)
 
   const [offlineLock, setOfflineLock] = useState(true)
-  const [fontFamily, setFontFamily] = useState<EditorFontFamilyId>(DEFAULT_EDITOR_FONT_FAMILY)
+  const [fontFamily, setFontFamily] = useState<EditorFontSelection>(DEFAULT_EDITOR_FONT_FAMILY)
+  const [localFonts, setLocalFonts] = useState<LocalFontInfo[]>([])
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
   const [exportSettings, setExportSettings] = useState<ExportSettings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -165,8 +169,13 @@ export function App() {
   })
 
   useEffect(() => {
-    const preset = getEditorFontPreset(fontFamily)
-    document.documentElement.style.setProperty('--editor-font-family', preset.cssFamily)
+    const resolved = resolveEditorFontCss(fontFamily, isFontRenderingHealthy)
+    document.documentElement.style.setProperty('--editor-font-family', resolved.cssFamily)
+    if (resolved.fellBackFrom) {
+      setInfoNotice({
+        message: `检测到「${resolved.fellBackFrom}」在当前系统渲染引擎下存在老式点阵叠字问题，已自动回退为安全衬线字体预览；导出 Word (.docx) 时仍会正常映射该字体。`
+      })
+    }
   }, [fontFamily])
 
   const refreshTree = useCallback(
@@ -199,7 +208,11 @@ export function App() {
         ])
         if (!active) return
         setThemeLocal(settings.theme)
-        setFontFamily(getEditorFontPreset(settings.fontFamily).id)
+        setFontFamily(
+          isEditorFontSelection(settings.fontFamily)
+            ? settings.fontFamily
+            : DEFAULT_EDITOR_FONT_FAMILY
+        )
         setOfflineLock(settings.offlineLock)
         setAiSettings(settings.ai)
         setExportSettings(settings.export)
@@ -209,6 +222,16 @@ export function App() {
         setOfflineStats(stats)
         setMetrics(m)
         setReferences(refs)
+        window.setTimeout(() => {
+          void window.litheDesk
+            .listLocalFonts()
+            .then((fonts) => {
+              if (active && Array.isArray(fonts)) {
+                setLocalFonts(fonts)
+              }
+            })
+            .catch(() => {})
+        }, 150)
         if (
           !autoCheckedRef.current &&
           !settings.offlineLock &&
@@ -319,7 +342,7 @@ export function App() {
   )
 
   const handleChangeFontFamily = useCallback(
-    (next: EditorFontFamilyId) => {
+    (next: EditorFontSelection) => {
       setFontFamily(next)
       void window.litheDesk.updateSettings({ fontFamily: next }).catch((err) => {
         reportError(err instanceof Error ? err.message : '保存字体设置失败。')
@@ -791,6 +814,7 @@ export function App() {
           <Toolbar
             editor={editor}
             fontFamily={fontFamily}
+            localFonts={localFonts}
             onChangeFontFamily={handleChangeFontFamily}
             onInsertImage={() => void handleInsertImage()}
           />

@@ -1,4 +1,6 @@
-import type { EditorFontFamilyId } from './editor-fonts'
+import type { EditorFontSelection, LocalFontInfo } from './editor-fonts'
+
+export type { EditorFontSelection, LocalFontInfo }
 import type {
   PackageKind,
   UpdateAssetInfo,
@@ -50,6 +52,7 @@ export const IPC_CHANNELS = {
   REF_REMOVE: 'ref:remove',
   REF_RETRIEVE: 'ref:retrieve',
   EXPORT_DETECT_FONTS: 'export:detect-fonts',
+  FONT_LIST_LOCAL: 'font:list-local',
   EXPORT_DOCX: 'export:docx',
   EXPORT_PDF: 'export:pdf',
   UPDATE_GET_VERSION: 'update:get-version',
@@ -257,7 +260,7 @@ export interface ExportResult {
 
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system'
-  fontFamily: EditorFontFamilyId
+  fontFamily: EditorFontSelection
   fontSize: number
   lineHeight: number
   offlineLock: boolean
@@ -327,6 +330,7 @@ export interface LitheDeskApi {
   removeReference: (refId: string) => Promise<ReferenceDocSummary[]>
   retrieveReferences: (query: string, budgetChars?: number) => Promise<ReferenceRetrievalResult>
   detectExportFonts: () => Promise<DetectedFontsInfo>
+  listLocalFonts: () => Promise<LocalFontInfo[]>
   exportDocx: (options: ExportOptions) => Promise<ExportResult>
   exportPdf: (options: ExportOptions) => Promise<ExportResult>
   getAppVersion: () => Promise<string>

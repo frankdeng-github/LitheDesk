@@ -33,8 +33,10 @@ describe('release packaging config', () => {
 
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')) as {
       homepage?: string
+      version?: string
     }
     expect(pkg.homepage).toBe('https://github.com/frankdeng-github/LitheDesk')
+    expect(xml).toContain(`<release version="${pkg.version}"`)
   })
 
   it('pins packageManager in package.json for GitHub Actions pnpm setup', () => {

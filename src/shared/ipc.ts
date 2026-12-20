@@ -1,6 +1,16 @@
 import type { EditorFontSelection, LocalFontInfo } from './editor-fonts'
 
 export type { EditorFontSelection, LocalFontInfo }
+
+import type {
+  SidebarFileViewMode,
+  SidebarSettings
+} from './workspace-tree'
+
+export type {
+  SidebarFileViewMode,
+  SidebarSettings
+}
 import type {
   PackageKind,
   UpdateAssetInfo,
@@ -35,6 +45,8 @@ export const IPC_CHANNELS = {
   CLEAR_DRAFT: 'document:clear-draft',
   IMPORT_IMAGE: 'asset:import-image',
   IMPORT_IMAGE_FROM_BUFFER: 'asset:import-image-from-buffer',
+  WORKSPACE_GET_EXPANDED: 'workspace:get-expanded',
+  WORKSPACE_SET_EXPANDED: 'workspace:set-expanded',
   GET_SETTINGS: 'settings:get',
   UPDATE_SETTINGS: 'settings:update',
   GET_OFFLINE_STATS: 'offline:get-stats',
@@ -274,6 +286,7 @@ export interface AppSettings {
   ai: AiSettings
   export: ExportSettings
   update: UpdateSettings
+  sidebar: SidebarSettings
 }
 
 export interface OfflineGuardStats {
@@ -345,4 +358,9 @@ export interface LitheDeskApi {
   openUpdateReleasePage: (url?: string) => Promise<void>
   revealDownloadedUpdate: () => Promise<boolean>
   launchDownloadedInstaller: () => Promise<UpdateInstallResult>
+  getWorkspaceExpandedFolders: (workspacePath: string) => Promise<string[]>
+  setWorkspaceExpandedFolders: (
+    workspacePath: string,
+    expandedFolders: string[]
+  ) => Promise<void>
 }

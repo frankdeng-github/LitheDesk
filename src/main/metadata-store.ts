@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_EDITOR_FONT_FAMILY, isEditorFontSelection } from '@shared/editor-fonts'
+import { DEFAULT_EDITOR_ZOOM, clampEditorZoom } from '@shared/editor-zoom'
 import type { AiSettings, AppSettings, ExportSettings, UpdateSettings } from '@shared/ipc'
 import { PERFORMANCE_BUDGETS } from '@shared/metrics'
 import {
@@ -79,6 +80,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   fontFamily: DEFAULT_EDITOR_FONT_FAMILY,
   fontSize: 16,
   lineHeight: 1.75,
+  editorZoom: DEFAULT_EDITOR_ZOOM,
   offlineLock: true,
   allowLan: true,
   autoSaveDebounceMs: PERFORMANCE_BUDGETS.autoSaveDebounceMs,
@@ -109,6 +111,7 @@ export async function loadAppSettings(userDataDir: string): Promise<AppSettings>
       fontFamily: isEditorFontSelection(parsed.fontFamily)
         ? parsed.fontFamily
         : DEFAULT_EDITOR_FONT_FAMILY,
+      editorZoom: clampEditorZoom(parsed.editorZoom),
       recentFiles: Array.isArray(parsed.recentFiles)
         ? parsed.recentFiles.filter((p): p is string => typeof p === 'string').slice(0, 20)
         : [],
@@ -164,6 +167,7 @@ export async function updateAppSettings(
       : isEditorFontSelection(current.fontFamily)
         ? current.fontFamily
         : DEFAULT_EDITOR_FONT_FAMILY,
+    editorZoom: clampEditorZoom(patch.editorZoom ?? current.editorZoom),
     ai: {
       ...DEFAULT_AI_SETTINGS,
       ...current.ai,

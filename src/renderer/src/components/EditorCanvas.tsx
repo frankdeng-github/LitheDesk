@@ -18,6 +18,7 @@ interface EditorCanvasProps {
   onEditorReady: (editor: Editor) => void
   onMarkdownChange: (markdown: string) => void
   onDropDocumentPath?: (filePath: string) => void
+  onWheelZoom?: (direction: 'in' | 'out') => void
   onError: (message: string) => void
 }
 
@@ -38,13 +39,33 @@ export function EditorCanvas({
   onEditorReady,
   onMarkdownChange,
   onDropDocumentPath,
+  onWheelZoom,
   onError
 }: EditorCanvasProps) {
   const reportedRef = useRef(false)
+  const canvasRef = useRef<HTMLElement>(null)
   const docPathRef = useRef<string | null>(documentPath)
   docPathRef.current = documentPath
   const onDropDocumentPathRef = useRef(onDropDocumentPath)
   onDropDocumentPathRef.current = onDropDocumentPath
+  const onWheelZoomRef = useRef(onWheelZoom)
+  onWheelZoomRef.current = onWheelZoom
+
+  useEffect(() => {
+    const el = canvasRef.current
+    if (!el) return
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return
+      event.preventDefault()
+      if (event.deltaY !== 0 && onWheelZoomRef.current) {
+        onWheelZoomRef.current(event.deltaY < 0 ? 'in' : 'out')
+      }
+    }
+    el.addEventListener('wheel', handleWheel, { passive: false })
+    return () => {
+      el.removeEventListener('wheel', handleWheel)
+    }
+  }, [])
 
   const handleImageFile = async (editor: Editor, file: File): Promise<void> => {
     const currentPath = docPathRef.current
@@ -140,7 +161,7 @@ export function EditorCanvas({
   }, [documentKey, editor])
 
   return (
-    <main className="canvas-scroll">
+    <main ref={canvasRef} className="canvas-scroll">
       <article className="paper">
         <EditorContent editor={editor} />
       </article>

@@ -94,6 +94,9 @@ export type MenuCommand =
   | 'toggle-source-mode'
   | 'toggle-focus-mode'
   | 'toggle-typewriter-mode'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'zoom-reset'
   | 'open-export'
   | 'open-settings'
   | 'check-updates'
@@ -300,6 +303,7 @@ export interface AppSettings {
   fontFamily: EditorFontSelection
   fontSize: number
   lineHeight: number
+  editorZoom?: number
   offlineLock: boolean
   allowLan: boolean
   autoSaveDebounceMs: number

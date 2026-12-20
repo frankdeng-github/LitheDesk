@@ -31,6 +31,11 @@ import {
   isPathInsideDir,
   pruneEmptyDirectories
 } from '@shared/workspace-tree'
+import {
+  DEFAULT_EDITOR_ZOOM,
+  clampEditorZoom,
+  stepEditorZoom
+} from '@shared/editor-zoom'
 import { countChineseDocumentStats } from '@shared/word-count'
 import { AiSettingsModal } from './components/AiSettingsModal'
 import { EditorCanvas } from './components/EditorCanvas'
@@ -84,6 +89,8 @@ export function App() {
 
   const [offlineLock, setOfflineLock] = useState(true)
   const [fontFamily, setFontFamily] = useState<EditorFontSelection>(DEFAULT_EDITOR_FONT_FAMILY)
+  const [editorZoom, setEditorZoom] = useState(DEFAULT_EDITOR_ZOOM)
+  const zoomPersistTimerRef = useRef<number | null>(null)
   const [localFonts, setLocalFonts] = useState<LocalFontInfo[]>([])
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
   const [modelContextInfo, setModelContextInfo] = useState<AiModelContextInfo | null>(null)
@@ -270,6 +277,50 @@ export function App() {
   })
 
   useEffect(() => {
+    document.documentElement.style.setProperty('--editor-zoom', String(editorZoom / 100))
+  }, [editorZoom])
+
+  const persistEditorZoom = useCallback((nextZoom: number) => {
+    if (zoomPersistTimerRef.current !== null) {
+      window.clearTimeout(zoomPersistTimerRef.current)
+    }
+    zoomPersistTimerRef.current = window.setTimeout(() => {
+      zoomPersistTimerRef.current = null
+      void window.litheDesk.updateSettings({ editorZoom: nextZoom }).catch(() => {})
+    }, 250)
+  }, [])
+
+  const handleZoomChange = useCallback(
+    (nextZoom: number) => {
+      const clamped = clampEditorZoom(nextZoom)
+      setEditorZoom(clamped)
+      persistEditorZoom(clamped)
+    },
+    [persistEditorZoom]
+  )
+
+  const handleZoomIn = useCallback(() => {
+    setEditorZoom((prev) => {
+      const next = stepEditorZoom(prev, 'in')
+      persistEditorZoom(next)
+      return next
+    })
+  }, [persistEditorZoom])
+
+  const handleZoomOut = useCallback(() => {
+    setEditorZoom((prev) => {
+      const next = stepEditorZoom(prev, 'out')
+      persistEditorZoom(next)
+      return next
+    })
+  }, [persistEditorZoom])
+
+  const handleZoomReset = useCallback(() => {
+    setEditorZoom(DEFAULT_EDITOR_ZOOM)
+    persistEditorZoom(DEFAULT_EDITOR_ZOOM)
+  }, [persistEditorZoom])
+
+  useEffect(() => {
     const resolved = resolveEditorFontCss(fontFamily, isFontRenderingHealthy)
     document.documentElement.style.setProperty('--editor-font-family', resolved.cssFamily)
     if (resolved.fellBackFrom) {
@@ -314,6 +365,7 @@ export function App() {
             ? settings.fontFamily
             : DEFAULT_EDITOR_FONT_FAMILY
         )
+        setEditorZoom(clampEditorZoom(settings.editorZoom))
         setOfflineLock(settings.offlineLock)
         setAiSettings(settings.ai)
         setExportSettings(settings.export)
@@ -976,6 +1028,9 @@ export function App() {
       else if (command === 'save-as') void handleSaveAs(content)
       else if (command === 'toggle-sidebar') setSidebarOpen((v) => !v)
       else if (command === 'toggle-outline') setOutlineOpen((v) => !v)
+      else if (command === 'zoom-in') handleZoomIn()
+      else if (command === 'zoom-out') handleZoomOut()
+      else if (command === 'zoom-reset') handleZoomReset()
       else if (command === 'open-export') setExportOpen(true)
       else if (command === 'open-settings') setSettingsOpen(true)
       else if (command === 'check-updates') void handleManualCheckUpdates()
@@ -987,6 +1042,9 @@ export function App() {
     handleOpenFile,
     handleOpenFolder,
     handleSaveAs,
+    handleZoomIn,
+    handleZoomOut,
+    handleZoomReset,
     saveNow
   ])
 
@@ -1019,11 +1077,30 @@ export function App() {
       } else if (key === 'e' && event.shiftKey) {
         event.preventDefault()
         setExportOpen(true)
+      } else if (event.key === '=' || event.key === '+' || event.code === 'NumpadAdd') {
+        event.preventDefault()
+        handleZoomIn()
+      } else if (event.key === '-' || event.key === '_' || event.code === 'NumpadSubtract') {
+        event.preventDefault()
+        handleZoomOut()
+      } else if (event.key === '0' || event.code === 'Numpad0') {
+        event.preventDefault()
+        handleZoomReset()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [content, handleCreateDocument, handleOpenFile, handleOpenFolder, handleSaveAs, saveNow])
+  }, [
+    content,
+    handleCreateDocument,
+    handleOpenFile,
+    handleOpenFolder,
+    handleSaveAs,
+    handleZoomIn,
+    handleZoomOut,
+    handleZoomReset,
+    saveNow
+  ])
 
   const stats = useMemo(() => countChineseDocumentStats(content), [content])
 
@@ -1158,6 +1235,7 @@ export function App() {
             onEditorReady={setEditor}
             onMarkdownChange={handleMarkdownChange}
             onDropDocumentPath={(path) => void handleSelectFile(path)}
+            onWheelZoom={(dir) => (dir === 'in' ? handleZoomIn() : handleZoomOut())}
             onError={reportError}
           />
         </div>
@@ -1181,6 +1259,11 @@ export function App() {
         documentPath={documentPath}
         coldStartMs={metrics?.coldStartMs ?? null}
         lastSaveMs={lastSaveMs ?? metrics?.lastAtomicSaveMs ?? null}
+        zoom={editorZoom}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onZoomChange={handleZoomChange}
+        onZoomReset={handleZoomReset}
       />
 
       <AiSettingsModal

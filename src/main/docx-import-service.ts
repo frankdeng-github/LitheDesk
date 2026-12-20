@@ -140,17 +140,39 @@ function replaceTopLevelTag(
   return result
 }
 
+const ALIGN_MARKER_RE = /@@LITHE_ALIGN:(center|right|justify)@@/gi
+
+function extractAlignMarker(text: string): { align: 'center' | 'right' | 'justify' | null; text: string } {
+  const match = ALIGN_MARKER_RE.exec(text)
+  ALIGN_MARKER_RE.lastIndex = 0
+  if (!match || !match[1]) {
+    return { align: null, text }
+  }
+  const align = match[1].toLowerCase() as 'center' | 'right' | 'justify'
+  return { align, text: text.replace(ALIGN_MARKER_RE, '') }
+}
+
 function convertTableHtml(tableInner: string): string {
   const rows: string[][] = []
+  const colAligns: Array<'center' | 'right' | null> = []
   const rowRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi
   let rowMatch: RegExpExecArray | null
   while ((rowMatch = rowRe.exec(tableInner)) !== null) {
     const cells: string[] = []
     const cellRe = /<(?:th|td)\b[^>]*>([\s\S]*?)<\/(?:th|td)>/gi
     let cellMatch: RegExpExecArray | null
+    let colIdx = 0
     while ((cellMatch = cellRe.exec(rowMatch[1] ?? '')) !== null) {
       const rawCell = (cellMatch[1] ?? '').replace(/<\/p>\s*<p\b[^>]*>/gi, '\n')
-      cells.push(escapeTableCell(convertInlineHtml(rawCell)))
+      const { align, text } = extractAlignMarker(convertInlineHtml(rawCell))
+      if (colAligns[colIdx] === undefined) {
+        colAligns[colIdx] = null
+      }
+      if (!colAligns[colIdx] && (align === 'center' || align === 'right')) {
+        colAligns[colIdx] = align
+      }
+      cells.push(escapeTableCell(text))
+      colIdx += 1
     }
     if (cells.length > 0) {
       rows.push(cells)
@@ -164,7 +186,13 @@ function convertTableHtml(tableInner: string): string {
     return `| ${padded.join(' | ')} |`
   }
   const header = padRow(rows[0]!)
-  const separator = `| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`
+  const separatorCells = Array.from({ length: colCount }, (_, i) => {
+    const a = colAligns[i]
+    if (a === 'center') return ':---:'
+    if (a === 'right') return '---:'
+    return '---'
+  })
+  const separator = `| ${separatorCells.join(' | ')} |`
   const body = rows.slice(1).map(padRow)
   return [header, separator, ...body].join('\n')
 }
@@ -229,21 +257,40 @@ export function htmlToGfmMarkdown(html: string): string {
 
   out = out.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, level: string, inner: string) => {
     const hashes = '#'.repeat(Number(level))
-    const text = convertInlineHtml(inner).replace(/\s+/g, ' ').trim()
-    return text ? `\n\n${hashes} ${text}\n\n` : '\n\n'
+    const rawText = convertInlineHtml(inner).replace(/\s+/g, ' ').trim()
+    const { align, text } = extractAlignMarker(rawText)
+    const trimmed = text.trim()
+    if (!trimmed) return '\n\n'
+    const headingMd = `${hashes} ${trimmed}`
+    if (align) {
+      const token = `__LITHEDESK_TABLE_${tablePlaceholders.length}__`
+      tablePlaceholders.push(`<div align="${align}">\n\n${headingMd}\n\n</div>`)
+      return `\n\n${token}\n\n`
+    }
+    return `\n\n${headingMd}\n\n`
   })
 
   out = out.replace(/<hr\s*\/?>/gi, '\n\n---\n\n')
 
   out = out.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (_m, inner: string) => {
-    const text = convertInlineHtml(inner).trim()
-    return text ? `\n\n${text}\n\n` : '\n\n'
+    const rawText = convertInlineHtml(inner).trim()
+    const { align, text } = extractAlignMarker(rawText)
+    const trimmed = text.trim()
+    if (!trimmed) return '\n\n'
+    const isStandaloneImage = /^!\[[^\]]*\]\([^)]+\)$/.test(trimmed)
+    if (align && !(align === 'center' && isStandaloneImage)) {
+      const token = `__LITHEDESK_TABLE_${tablePlaceholders.length}__`
+      tablePlaceholders.push(`<div align="${align}">\n\n${trimmed}\n\n</div>`)
+      return `\n\n${token}\n\n`
+    }
+    return `\n\n${trimmed}\n\n`
   })
 
   out = convertInlineHtml(out)
   for (let i = 0; i < tablePlaceholders.length; i++) {
     out = out.replace(`__LITHEDESK_TABLE_${i}__`, () => tablePlaceholders[i]!)
   }
+  out = out.replace(ALIGN_MARKER_RE, '')
   return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
@@ -323,9 +370,33 @@ export async function importDocxForPreview(
   const previewDir = path.join(path.resolve(previewCacheRoot), previewId)
   let imageCount = 0
 
+  type MammothTransformParagraph = {
+    alignment?: string | null
+    children?: unknown[]
+    [key: string]: unknown
+  }
+  const mammothWithTransforms = mammoth as unknown as {
+    transforms: {
+      paragraph: (fn: (p: MammothTransformParagraph) => MammothTransformParagraph) => unknown
+    }
+  }
   const result = await mammoth.convertToHtml(
     { buffer },
     {
+      transformDocument: mammothWithTransforms.transforms.paragraph((paragraph) => {
+        const rawAlign = typeof paragraph.alignment === 'string' ? paragraph.alignment.toLowerCase() : ''
+        const mapped = rawAlign === 'both' ? 'justify' : rawAlign
+        if (mapped === 'center' || mapped === 'right' || mapped === 'justify') {
+          return {
+            ...paragraph,
+            children: [
+              { type: 'run', children: [{ type: 'text', value: `@@LITHE_ALIGN:${mapped}@@` }] },
+              ...(Array.isArray(paragraph.children) ? paragraph.children : [])
+            ]
+          }
+        }
+        return paragraph
+      }) as never,
       convertImage: mammoth.images.imgElement(async (image) => {
         imageCount += 1
         await fs.mkdir(previewDir, { recursive: true })

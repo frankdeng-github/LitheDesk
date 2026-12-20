@@ -24,7 +24,8 @@ import {
   EXPORT_TEMPLATES,
   parseMarkdownBlocksForExport,
   type ExportInlineRun,
-  type ExportTemplateSpec
+  type ExportTemplateSpec,
+  type ExportTextAlign
 } from '@shared/export-templates'
 import { loadBundledOflFontCss } from './font-service'
 
@@ -217,13 +218,17 @@ export async function renderExportHtml(
     switch (block.type) {
       case 'heading': {
         const tag = `h${block.level}`
-        bodyParts.push(`<${tag}>${renderInlineRunsHtml(block.runs)}</${tag}>`)
+        const alignStyle = block.align ? ` style="text-align: ${block.align}"` : ''
+        bodyParts.push(`<${tag}${alignStyle}>${renderInlineRunsHtml(block.runs)}</${tag}>`)
         break
       }
       case 'paragraph': {
-        const runs =
-          template.firstLineIndentChars > 0 ? stripLeadingIdeographicSpaces(block.runs) : block.runs
-        bodyParts.push(`<p class="body-p">${renderInlineRunsHtml(runs)}</p>`)
+        const stripIndent =
+          template.firstLineIndentChars > 0 || block.align === 'center' || block.align === 'right'
+        const runs = stripIndent ? stripLeadingIdeographicSpaces(block.runs) : block.runs
+        const noIndent = block.align === 'center' || block.align === 'right' ? ' text-indent: 0;' : ''
+        const alignStyle = block.align ? ` style="text-align: ${block.align};${noIndent}"` : ''
+        bodyParts.push(`<p class="body-p"${alignStyle}>${renderInlineRunsHtml(runs)}</p>`)
         break
       }
       case 'list': {
@@ -244,12 +249,22 @@ export async function renderExportHtml(
       }
       case 'table': {
         const headHtml = block.headers
-          .map((cell) => `<th>${renderInlineRunsHtml(cell)}</th>`)
+          .map((cell, colIdx) => {
+            const colAlign = block.alignments?.[colIdx]
+            const alignStyle = colAlign ? ` style="text-align: ${colAlign}"` : ''
+            return `<th${alignStyle}>${renderInlineRunsHtml(cell)}</th>`
+          })
           .join('')
         const rowsHtml = block.rows
           .map(
             (row) =>
-              `<tr>${row.map((cell) => `<td>${renderInlineRunsHtml(cell)}</td>`).join('')}</tr>`
+              `<tr>${row
+                .map((cell, colIdx) => {
+                  const colAlign = block.alignments?.[colIdx]
+                  const alignStyle = colAlign ? ` style="text-align: ${colAlign}"` : ''
+                  return `<td${alignStyle}>${renderInlineRunsHtml(cell)}</td>`
+                })
+                .join('')}</tr>`
           )
           .join('\n')
         bodyParts.push(`<table><thead><tr>${headHtml}</tr></thead><tbody>${rowsHtml}</tbody></table>`)
@@ -261,8 +276,9 @@ export async function renderExportHtml(
           try {
             const imgData = await fs.readFile(resolved.filePath)
             const dataUri = `data:${resolved.mimeType};base64,${imgData.toString('base64')}`
+            const alignStyle = block.align ? ` style="text-align: ${block.align}"` : ''
             bodyParts.push(
-              `<figure><img src="${dataUri}" alt="${escapeHtml(block.alt)}" /></figure>`
+              `<figure${alignStyle}><img src="${dataUri}" alt="${escapeHtml(block.alt)}" /></figure>`
             )
           } catch {
             bodyParts.push(`<p class="img-missing">[图片未找到: ${escapeHtml(block.alt || block.src)}]</p>`)
@@ -396,6 +412,19 @@ ${bodyParts.join('\n')}
 </html>`
 }
 
+function toDocxAlignment(align: ExportTextAlign) {
+  switch (align) {
+    case 'center':
+      return AlignmentType.CENTER
+    case 'right':
+      return AlignmentType.RIGHT
+    case 'justify':
+      return AlignmentType.BOTH
+    default:
+      return AlignmentType.LEFT
+  }
+}
+
 function toDocxTextRuns(
   runs: ExportInlineRun[],
   fontFamily: string,
@@ -489,7 +518,11 @@ export async function exportToDocx(
           children.push(
             new Paragraph({
               heading: headingLevel,
-              alignment: isH1 ? AlignmentType.CENTER : AlignmentType.LEFT,
+              alignment: block.align
+                ? toDocxAlignment(block.align)
+                : isH1
+                  ? AlignmentType.CENTER
+                  : AlignmentType.LEFT,
               spacing: { before: ptToTwip(10), after: ptToTwip(6) },
               children: toDocxTextRuns(block.runs, family, sizePt, fontSet.mono, true)
             })
@@ -497,12 +530,19 @@ export async function exportToDocx(
           break
         }
         case 'paragraph': {
+          const isCenteredOrRight = block.align === 'center' || block.align === 'right'
           const runs =
-            template.firstLineIndentChars > 0 ? stripLeadingIdeographicSpaces(block.runs) : block.runs
+            template.firstLineIndentChars > 0 || isCenteredOrRight
+              ? stripLeadingIdeographicSpaces(block.runs)
+              : block.runs
           children.push(
             new Paragraph({
+              alignment: block.align ? toDocxAlignment(block.align) : undefined,
               spacing: { ...spacingConfig, after: ptToTwip(2) },
-              indent: firstLineIndentTwip > 0 ? { firstLine: firstLineIndentTwip } : undefined,
+              indent:
+                !isCenteredOrRight && firstLineIndentTwip > 0
+                  ? { firstLine: firstLineIndentTwip }
+                  : undefined,
               children: toDocxTextRuns(runs, fontSet.body, template.bodyFontSizePt, fontSet.mono)
             })
           )
@@ -568,33 +608,35 @@ export async function exportToDocx(
             right: { style: BorderStyle.SINGLE, size: 4, color: '333333' }
           }
           const headerRow = new TableRow({
-            children: block.headers.map(
-              (cell) =>
-                new TableCell({
-                  borders: cellBorders,
-                  shading: { fill: 'F3F4F6' },
-                  children: [
-                    new Paragraph({
-                      children: toDocxTextRuns(cell, fontSet.heading, tableSizePt, fontSet.mono, true)
-                    })
-                  ]
-                })
-            )
+            children: block.headers.map((cell, colIdx) => {
+              const colAlign = block.alignments?.[colIdx]
+              return new TableCell({
+                borders: cellBorders,
+                shading: { fill: 'F3F4F6' },
+                children: [
+                  new Paragraph({
+                    alignment: colAlign ? toDocxAlignment(colAlign) : undefined,
+                    children: toDocxTextRuns(cell, fontSet.heading, tableSizePt, fontSet.mono, true)
+                  })
+                ]
+              })
+            })
           })
           const dataRows = block.rows.map(
             (row) =>
               new TableRow({
-                children: row.map(
-                  (cell) =>
-                    new TableCell({
-                      borders: cellBorders,
-                      children: [
-                        new Paragraph({
-                          children: toDocxTextRuns(cell, fontSet.body, tableSizePt, fontSet.mono)
-                        })
-                      ]
-                    })
-                )
+                children: row.map((cell, colIdx) => {
+                  const colAlign = block.alignments?.[colIdx]
+                  return new TableCell({
+                    borders: cellBorders,
+                    children: [
+                      new Paragraph({
+                        alignment: colAlign ? toDocxAlignment(colAlign) : undefined,
+                        children: toDocxTextRuns(cell, fontSet.body, tableSizePt, fontSet.mono)
+                      })
+                    ]
+                  })
+                })
               })
           )
           children.push(
@@ -613,7 +655,7 @@ export async function exportToDocx(
               const imgData = await fs.readFile(resolved.filePath)
               children.push(
                 new Paragraph({
-                  alignment: AlignmentType.CENTER,
+                  alignment: block.align ? toDocxAlignment(block.align) : AlignmentType.CENTER,
                   spacing: { before: ptToTwip(6), after: ptToTwip(6) },
                   children: [
                     new ImageRun({

@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { app, BrowserWindow, Menu } from 'electron'
 import { IPC_CHANNELS, type MenuCommand, type StartupMetrics } from '@shared/ipc'
@@ -132,6 +133,8 @@ function createWindow(): BrowserWindow {
 app.whenReady().then(async () => {
   const userDataDir = app.getPath('userData')
   const draftsDir = path.join(userDataDir, 'drafts')
+  const docxPreviewCacheDir = path.join(os.tmpdir(), 'lithedesk-docx-preview')
+  allowedAssetRoots.add(path.resolve(docxPreviewCacheDir))
   const settings = await loadAppSettings(userDataDir)
 
   if (settings.lastWorkspacePath) {
@@ -162,6 +165,7 @@ app.whenReady().then(async () => {
   registerIpcHandlers({
     userDataDir,
     draftsDir,
+    docxPreviewCacheDir,
     bundledFontsDir,
     getMainWindow: () => mainWindow,
     offlineGuard,

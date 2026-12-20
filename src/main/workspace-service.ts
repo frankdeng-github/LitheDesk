@@ -39,7 +39,11 @@ export async function scanWorkspaceTree(rootDir: string): Promise<WorkspaceEntry
           isDirectory: true,
           children
         })
-      } else if (dirent.isFile() && name.toLowerCase().endsWith('.md')) {
+      } else if (
+        dirent.isFile() &&
+        !name.startsWith('~$') &&
+        (name.toLowerCase().endsWith('.md') || name.toLowerCase().endsWith('.docx'))
+      ) {
         result.push({
           name,
           path: fullPath,
@@ -144,9 +148,13 @@ export async function openFolderDialog(win: BrowserWindow | null): Promise<strin
 
 export async function openMarkdownFileDialog(win: BrowserWindow | null): Promise<string | null> {
   const options: Electron.OpenDialogOptions = {
-    title: '打开 Markdown 文档',
+    title: '打开文档',
     properties: ['openFile'],
-    filters: [{ name: 'Markdown 文档', extensions: ['md', 'markdown', 'txt'] }]
+    filters: [
+      { name: '支持的文档 (.md / .docx / .txt)', extensions: ['md', 'markdown', 'docx', 'txt'] },
+      { name: 'Markdown 文档', extensions: ['md', 'markdown', 'txt'] },
+      { name: 'Word 文档 (.docx)', extensions: ['docx'] }
+    ]
   }
   const result = win
     ? await dialog.showOpenDialog(win, options)

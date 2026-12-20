@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Eye, EyeOff, RefreshCw, X } from 'lucide-react'
 import { describeWritingStyle } from '@shared/ai-prompts'
+import {
+  CONTEXT_WINDOW_PRESETS,
+  MAX_CONTEXT_WINDOW_TOKENS,
+  MIN_CONTEXT_WINDOW_TOKENS,
+  formatTokenCount,
+  resolveEffectiveContextBudget
+} from '@shared/token-budget'
 import type {
+  AiModelContextInfo,
   AiModelInfo,
   AiProbeResult,
   AiProviderMode,
@@ -12,6 +20,7 @@ import type {
 interface AiSettingsModalProps {
   open: boolean
   aiSettings: AiSettings | null
+  modelContextInfo?: AiModelContextInfo | null
   offlineLock: boolean
   appVersion?: string
   updateSettings?: UpdateSettings | null
@@ -29,7 +38,8 @@ const DEFAULT_AI_SETTINGS: AiSettings = {
   apiKey: '',
   model: 'qwen2.5:7b',
   temperature: 0.3,
-  maxDocumentContextChars: 12000
+  maxDocumentContextChars: 196923,
+  contextWindowTokens: null
 }
 
 function isLoopbackUrl(raw: string): boolean {
@@ -45,6 +55,7 @@ function isLoopbackUrl(raw: string): boolean {
 export function AiSettingsModal({
   open,
   aiSettings,
+  modelContextInfo,
   offlineLock,
   appVersion,
   updateSettings,
@@ -174,6 +185,17 @@ export function AiSettingsModal({
 
   const clampedTemperature = Math.min(1, Math.max(0, draft.temperature))
   const writingStyle = describeWritingStyle(clampedTemperature)
+  const resolvedContext = resolveEffectiveContextBudget(draft, modelContextInfo?.detectedTokens)
+  const isPresetMatch =
+    draft.contextWindowTokens === null ||
+    draft.contextWindowTokens === undefined ||
+    CONTEXT_WINDOW_PRESETS.some((p) => p.value === draft.contextWindowTokens)
+  const contextSelectValue =
+    draft.contextWindowTokens === null || draft.contextWindowTokens === undefined
+      ? 'auto'
+      : isPresetMatch
+        ? String(draft.contextWindowTokens)
+        : 'custom'
 
   return (
     <dialog
@@ -393,6 +415,82 @@ export function AiSettingsModal({
               <span>创意</span>
             </div>
             <p className="settings-style-detail">{writingStyle.detail}</p>
+          </div>
+
+          <div className="settings-context-card">
+            <div className="settings-style-header">
+              <div className="settings-style-title-group">
+                <span className="settings-label">上下文窗口上限</span>
+                <span className="settings-style-value">
+                  当前 {formatTokenCount(resolvedContext.tokens)} tok
+                </span>
+              </div>
+              <span className="settings-style-badge">
+                {resolvedContext.isAuto ? '自动匹配' : '手动指定'}
+              </span>
+            </div>
+            <div className="settings-row">
+              <select
+                className="settings-input"
+                aria-label="上下文窗口上限"
+                value={contextSelectValue}
+                onChange={(e) => {
+                  const v = e.target.value
+                  if (v === 'auto') {
+                    setDraft((prev) => ({ ...prev, contextWindowTokens: null }))
+                  } else if (v === 'custom') {
+                    setDraft((prev) => ({
+                      ...prev,
+                      contextWindowTokens: resolvedContext.tokens
+                    }))
+                  } else {
+                    const num = Number(v)
+                    setDraft((prev) => ({
+                      ...prev,
+                      contextWindowTokens: num,
+                      maxDocumentContextChars: Math.floor(num / 0.65)
+                    }))
+                  }
+                }}
+              >
+                {CONTEXT_WINDOW_PRESETS.map((preset) => (
+                  <option
+                    key={preset.value === null ? 'auto' : String(preset.value)}
+                    value={preset.value === null ? 'auto' : String(preset.value)}
+                  >
+                    {preset.label}
+                  </option>
+                ))}
+                <option value="custom">自定义</option>
+              </select>
+              {contextSelectValue === 'custom' && (
+                <input
+                  type="number"
+                  className="settings-input"
+                  min={MIN_CONTEXT_WINDOW_TOKENS}
+                  max={MAX_CONTEXT_WINDOW_TOKENS}
+                  step={1024}
+                  aria-label="自定义上下文 token 数"
+                  value={draft.contextWindowTokens ?? resolvedContext.tokens}
+                  onChange={(e) => {
+                    const num = Number(e.target.value)
+                    if (Number.isFinite(num) && num >= MIN_CONTEXT_WINDOW_TOKENS) {
+                      const clamped = Math.min(MAX_CONTEXT_WINDOW_TOKENS, Math.round(num))
+                      setDraft((prev) => ({
+                        ...prev,
+                        contextWindowTokens: clamped,
+                        maxDocumentContextChars: Math.floor(clamped / 0.65)
+                      }))
+                    }
+                  }}
+                />
+              )}
+            </div>
+            <p className="settings-style-detail">
+              {resolvedContext.cappedForLocalVram
+                ? '已检测到更大的本机模型窗口，但为防止本地显存溢出，自动模式安全封顶 32K；如需更大窗口请手动选择档位。'
+                : '默认根据模型自动匹配（如 Gemini/GPT-4.1 1M、Claude 200K、DeepSeek/Qwen/GPT-4o 128K）。超限时智能保留头尾并按问题召回相关段落。'}
+            </p>
           </div>
 
           {onCheckUpdates && (

@@ -1,5 +1,5 @@
 import { useCallback, useState, type DragEvent } from 'react'
-import { AlertTriangle, FilePlus2, Trash2 } from 'lucide-react'
+import { AlertTriangle, FilePlus2, SquarePen, Trash2 } from 'lucide-react'
 import type { ReferenceDocSummary, ReferenceFileKind } from '@shared/ipc'
 
 interface ReferencePanelProps {
@@ -10,6 +10,7 @@ interface ReferencePanelProps {
   onDropPaths: (paths: string[]) => void
   onToggle: (refId: string, enabled: boolean) => void
   onRemove: (refId: string) => void
+  onOpenReference?: (filePath: string) => void
 }
 
 const SUPPORTED_EXTS = new Set(['.docx', '.pdf', '.txt', '.md'])
@@ -43,7 +44,8 @@ export function ReferencePanel({
   onAddFiles,
   onDropPaths,
   onToggle,
-  onRemove
+  onRemove,
+  onOpenReference
 }: ReferencePanelProps) {
   const [dragging, setDragging] = useState(false)
 
@@ -132,16 +134,30 @@ export function ReferencePanel({
                   />
                   <span className="ref-item-name">{item.fileName}</span>
                 </label>
-                <button
-                  type="button"
-                  className="ref-remove-btn"
-                  onClick={() => onRemove(item.id)}
-                  disabled={busy}
-                  title="移除参考资料"
-                  aria-label={`移除 ${item.fileName}`}
-                >
-                  <Trash2 size={12} />
-                </button>
+                <div className="ref-item-actions">
+                  {onOpenReference && (item.kind === 'docx' || item.kind === 'md' || item.kind === 'txt') && (
+                    <button
+                      type="button"
+                      className="ref-open-btn"
+                      onClick={() => onOpenReference(item.path)}
+                      disabled={busy}
+                      title="在编辑区打开"
+                      aria-label={`在编辑区打开 ${item.fileName}`}
+                    >
+                      <SquarePen size={12} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ref-remove-btn"
+                    onClick={() => onRemove(item.id)}
+                    disabled={busy}
+                    title="移除参考资料"
+                    aria-label={`移除 ${item.fileName}`}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
               </div>
 
               <div className="ref-item-meta">

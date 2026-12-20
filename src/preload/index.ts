@@ -23,6 +23,8 @@ const api: LitheDeskApi = {
     ipcRenderer.invoke(IPC_CHANNELS.RENAME_DOCUMENT, oldPath, newName),
   openSingleFile: () => ipcRenderer.invoke(IPC_CHANNELS.OPEN_SINGLE_FILE),
   readDocument: (filePath: string) => ipcRenderer.invoke(IPC_CHANNELS.READ_DOCUMENT, filePath),
+  materializeDocxDocument: (docxPath: string, content: string, customName?: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.MATERIALIZE_DOCX, docxPath, content, customName),
   saveDocument: (filePath: string, content: string) =>
     ipcRenderer.invoke(IPC_CHANNELS.SAVE_DOCUMENT, filePath, content),
   saveDocumentAs: (content: string, suggestedName?: string) =>
@@ -55,6 +57,8 @@ const api: LitheDeskApi = {
     ipcRenderer.invoke(IPC_CHANNELS.AI_LIST_MODELS, overrideSettings),
   testAiConnection: (overrideSettings?: Partial<AiSettings>) =>
     ipcRenderer.invoke(IPC_CHANNELS.AI_TEST_CONNECTION, overrideSettings),
+  inspectAiModelContext: (overrideSettings?: Partial<AiSettings>) =>
+    ipcRenderer.invoke(IPC_CHANNELS.AI_INSPECT_MODEL, overrideSettings),
   startAiStream: (request: AiStreamStartRequest) =>
     ipcRenderer.invoke(IPC_CHANNELS.AI_STREAM_START, request),
   abortAiStream: (requestId: string) =>

@@ -11,19 +11,27 @@ import {
 import { buildChatMessages } from '@shared/ai-prompts'
 import type {
   AiChatMessage,
+  AiModelContextInfo,
   AiProbeResult,
   AiSettings,
   ReferenceDocSummary,
   RetrievedExcerpt
 } from '@shared/ipc'
-import { computeContextBudget } from '@shared/token-budget'
+import {
+  CONTEXT_WINDOW_PRESETS,
+  computeContextBudget,
+  formatTokenCount,
+  resolveEffectiveContextBudget
+} from '@shared/token-budget'
 
 interface AiChatPaneProps {
   editor: Editor | null
   documentContent: string
   aiSettings: AiSettings | null
+  modelContextInfo: AiModelContextInfo | null
   references: ReferenceDocSummary[]
   onOpenSettings: () => void
+  onQuickChangeContextWindow: (tokens: number | null) => void
   onError: (message: string) => void
 }
 
@@ -45,8 +53,10 @@ export function AiChatPane({
   editor,
   documentContent,
   aiSettings,
+  modelContextInfo,
   references,
   onOpenSettings,
+  onQuickChangeContextWindow,
   onError
 }: AiChatPaneProps) {
   const [messages, setMessages] = useState<AiChatMessage[]>([])
@@ -156,13 +166,20 @@ export function AiChatPane({
     listEndRef.current?.scrollIntoView({ block: 'end' })
   }, [messages, streamingText])
 
-  const maxChars = aiSettings?.maxDocumentContextChars ?? 12000
+  const resolvedBudget = resolveEffectiveContextBudget(aiSettings, modelContextInfo?.detectedTokens)
+  const maxChars = resolvedBudget.maxChars
   const docChars = includeDoc ? documentContent.length : 0
   const enabledRefs = references.filter((item) => item.enabled)
   const refChars = enabledRefs.reduce((sum, item) => sum + item.charCount, 0)
   const budget = computeContextBudget({ docChars, refChars, maxContextChars: maxChars })
   const budgetPercent = Math.min(100, Math.round(budget.usageRatio * 100))
-  const refBudgetChars = Math.max(2000, Math.floor(maxChars * 0.6))
+  const refBudgetChars = Math.max(4000, Math.floor(maxChars * 0.6))
+  const currentPresetValue =
+    aiSettings?.contextWindowTokens === null || aiSettings?.contextWindowTokens === undefined
+      ? 'auto'
+      : CONTEXT_WINDOW_PRESETS.some((p) => p.value === aiSettings.contextWindowTokens)
+        ? String(aiSettings.contextWindowTokens)
+        : 'custom'
 
   const statusLabel = (() => {
     if (!aiSettings) return '未连接模型'
@@ -420,9 +437,39 @@ export function AiChatPane({
           </label>
           <span
             className={`ai-chat-budget ai-chat-budget--${budget.level}`}
-            title={`正文 ${budget.docChars} 字 + 参考资料 ${budget.refChars} 字 / 上限 ${budget.maxContextChars} 字`}
+            title={`正文 ${budget.docChars} 字 + 参考资料 ${budget.refChars} 字 / 当前上限 ${formatTokenCount(resolvedBudget.tokens)} tok（约 ${resolvedBudget.maxChars} 字）${resolvedBudget.cappedForLocalVram ? ' · 本机 Ollama 自动保护封顶 32K' : ''}`}
           >
-            ~{budget.estimatedTokens}/{budget.maxEstimatedTokens} tok
+            ~{formatTokenCount(budget.estimatedTokens)}/
+            <select
+              className="ai-chat-budget-select"
+              aria-label="切换上下文窗口上限"
+              value={currentPresetValue}
+              onChange={(e) => {
+                const v = e.target.value
+                if (v === 'auto') {
+                  onQuickChangeContextWindow(null)
+                } else if (v === 'settings') {
+                  onOpenSettings()
+                } else if (v !== 'custom') {
+                  onQuickChangeContextWindow(Number(v))
+                }
+              }}
+            >
+              <option value="auto">
+                {formatTokenCount(resolvedBudget.tokens)} tok（自动）
+              </option>
+              {CONTEXT_WINDOW_PRESETS.filter((p) => p.value !== null).map((preset) => (
+                <option key={String(preset.value)} value={String(preset.value)}>
+                  {preset.label} tok
+                </option>
+              ))}
+              {currentPresetValue === 'custom' && (
+                <option value="custom">
+                  {formatTokenCount(resolvedBudget.tokens)} tok（自定义）
+                </option>
+              )}
+              <option value="settings">更多设置…</option>
+            </select>
           </span>
         </div>
 
@@ -439,7 +486,9 @@ export function AiChatPane({
               {enabledRefs.length > 0 ? `（${enabledRefs.length}份）` : ''}
             </span>
             {budget.level === 'overflow' && (
-              <span className="ai-budget-warn-text">超限将自动检索/截断</span>
+              <span className="ai-budget-warn-text">
+                超限将智能保留头尾并召回
+              </span>
             )}
           </div>
         </div>

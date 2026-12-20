@@ -1,3 +1,4 @@
+import { chunkDocumentText, retrieveRelevantChunks } from './bm25'
 import type { AiChatMessage, AiRewriteAction, RetrievedExcerpt } from './ipc'
 
 export interface RewritePreset {
@@ -77,6 +78,35 @@ export interface BuiltChatMessages {
   truncated: boolean
 }
 
+function trimHeadBoundary(text: string, budget: number): string {
+  if (text.length <= budget) return text
+  const slice = text.slice(0, budget)
+  const floor = Math.floor(budget * 0.8)
+  const lastBreak = Math.max(
+    slice.lastIndexOf('\n\n'),
+    slice.lastIndexOf('\n'),
+    slice.lastIndexOf('。'),
+    slice.lastIndexOf('！'),
+    slice.lastIndexOf('？')
+  )
+  return lastBreak >= floor ? slice.slice(0, lastBreak + 1) : slice
+}
+
+function trimTailBoundary(text: string, budget: number): string {
+  if (text.length <= budget) return text
+  const start = Math.max(0, text.length - budget)
+  const slice = text.slice(start)
+  const ceiling = Math.floor(slice.length * 0.2)
+  const firstCandidates = [
+    slice.indexOf('\n\n'),
+    slice.indexOf('\n'),
+    slice.indexOf('。')
+  ].filter((idx) => idx >= 0 && idx <= ceiling)
+  if (firstCandidates.length === 0) return slice
+  const firstBreak = Math.min(...firstCandidates)
+  return slice.slice(firstBreak + 1)
+}
+
 export function buildChatMessages(
   history: AiChatMessage[],
   userInput: string,
@@ -87,17 +117,58 @@ export function buildChatMessages(
   const safeLimit = Math.max(0, Math.floor(maxContextChars))
   const totalDocChars = documentContext.length
   const truncated = totalDocChars > safeLimit
-  const includedContext = truncated ? documentContext.slice(0, safeLimit) : documentContext
+  let includedContext = documentContext
+  let noteText = `（文档共 ${totalDocChars} 字）`
+
+  if (truncated) {
+    if (safeLimit < 400) {
+      includedContext = documentContext.slice(0, safeLimit)
+      noteText = `（文档共 ${totalDocChars} 字，已按上限截取前 ${includedContext.length} 字）`
+    } else {
+      const headBudget = Math.max(120, Math.floor(safeLimit * 0.25))
+      const tailBudget = Math.max(120, Math.floor(safeLimit * 0.2))
+      const head = trimHeadBoundary(documentContext, headBudget)
+      const tail = trimTailBoundary(
+        documentContext.slice(head.length),
+        Math.min(tailBudget, Math.max(0, safeLimit - head.length))
+      )
+      const middleEnd = totalDocChars - tail.length
+      const middle = documentContext.slice(head.length, middleEnd).trim()
+      const middleBudget = Math.max(0, safeLimit - head.length - tail.length - 80)
+
+      const parts: string[] = [head]
+      if (middle.length > 0 && middleBudget >= 80) {
+        const chunks = chunkDocumentText('__doc__', '当前文档', middle, {
+          targetChars: 450,
+          overlapChars: 60
+        })
+        const chunkIndexById = new Map<string, number>(chunks.map((c) => [c.id, c.index]))
+        const retrieved = retrieveRelevantChunks(chunks, userInput, {
+          budgetChars: middleBudget
+        })
+        if (retrieved.excerpts.length > 0) {
+          const ordered = [...retrieved.excerpts].sort(
+            (a, b) => (chunkIndexById.get(a.chunkId) ?? 0) - (chunkIndexById.get(b.chunkId) ?? 0)
+          )
+          const middleText = ordered.map((item) => item.text).join('\n\n…\n\n')
+          parts.push(`\n\n[…中间相关段落…]\n\n${middleText}`)
+        }
+      }
+      if (tail.trim().length > 0) {
+        parts.push(`\n\n[…文档结尾…]\n\n${tail}`)
+      }
+      const assembled = parts.join('')
+      includedContext = assembled.length > safeLimit ? assembled.slice(0, safeLimit) : assembled
+      noteText = `（文档共 ${totalDocChars} 字，超出当前上限，已保留开头/结尾并按问题召回相关段落，共送入 ${includedContext.length} 字）`
+    }
+  }
   const includedChars = includedContext.length
 
   const systemParts: string[] = [
     '你是 LitheDesk 的本地写作助手，请基于用户需求与当前文档内容进行清晰、准确的中文回答。'
   ]
   if (includedChars > 0) {
-    const note = truncated
-      ? `（文档共 ${totalDocChars} 字，已按上限截取前 ${includedChars} 字）`
-      : `（文档共 ${totalDocChars} 字）`
-    systemParts.push(`当前文档上下文${note}：\n\n${includedContext}`)
+    systemParts.push(`当前文档上下文${noteText}：\n\n${includedContext}`)
   }
 
   if (referenceExcerpts && referenceExcerpts.length > 0) {

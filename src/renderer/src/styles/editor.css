@@ -2563,3 +2563,136 @@ dialog.lithe-dialog::backdrop {
   font-weight: 600;
   color: var(--text-primary);
 }
+
+/* Seamless DOCX Preview Banner */
+.docx-preview-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+.docx-preview-banner-btn {
+  flex-shrink: 0;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: 5px;
+  border: 1px solid var(--accent);
+  background: var(--bg-paper);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.docx-preview-banner-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* Sidebar DOCX badge & hover quick-reference button */
+.tree-file-badge {
+  flex-shrink: 0;
+  padding: 0 4px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 15px;
+  letter-spacing: 0.02em;
+}
+
+.tree-file-badge--docx {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tree-file-ref-btn {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.tree-row--file:hover .tree-file-ref-btn,
+.tree-row--file:focus-within .tree-file-ref-btn,
+.flat-file-row:hover .tree-file-ref-btn,
+.flat-file-row:focus-within .tree-file-ref-btn {
+  opacity: 1;
+}
+
+.tree-file-ref-btn:hover {
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+
+/* Reference card quick-open action */
+.ref-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.ref-open-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.ref-open-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Context window quick-switch select in AI Chat */
+.ai-chat-budget-select {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  padding: 0 2px;
+  border-radius: 4px;
+}
+
+.ai-chat-budget-select:hover,
+.ai-chat-budget-select:focus-visible {
+  background: var(--bg-hover);
+  outline: none;
+}
+
+/* Context window card in AI Settings modal */
+.settings-context-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-app);
+}

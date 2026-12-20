@@ -16,6 +16,11 @@ import {
 } from '@shared/ipc'
 import { RELEASES_PAGE_URL, isTrustedUpdateUrl } from '@shared/update-policy'
 import type { AiService } from './ai-service'
+import {
+  importDocxForPreview,
+  materializeDocxToMarkdown,
+  resolveUniqueSiblingMarkdownPath
+} from './docx-import-service'
 import { exportToDocx, exportToPdf } from './export-service'
 import {
   clearDraft,
@@ -48,6 +53,7 @@ import {
 export interface IpcHandlersContext {
   userDataDir: string
   draftsDir: string
+  docxPreviewCacheDir: string
   bundledFontsDir?: string
   getMainWindow: () => BrowserWindow | null
   offlineGuard: OfflineGuardController
@@ -70,9 +76,28 @@ function normalizeDraftKey(filePath: string): string {
 
 async function readDocumentWithDraft(
   filePath: string,
-  draftsDir: string
+  draftsDir: string,
+  docxPreviewCacheDir: string
 ): Promise<DocumentPayload> {
   const resolved = path.resolve(filePath)
+  if (path.extname(resolved).toLowerCase() === '.docx') {
+    const [stat, preview, sibling] = await Promise.all([
+      fs.stat(resolved),
+      importDocxForPreview(resolved, docxPreviewCacheDir),
+      resolveUniqueSiblingMarkdownPath(resolved)
+    ])
+    return {
+      path: resolved,
+      name: path.basename(resolved),
+      content: preview.markdown,
+      mtimeMs: stat.mtimeMs,
+      hasDraft: false,
+      sourceKind: 'docx',
+      sourceDocxPath: resolved,
+      existingSiblingMarkdownPath: sibling.existingSiblingMarkdownPath,
+      suggestedMarkdownPath: sibling.suggestedMarkdownPath
+    }
+  }
   const [content, stat, draft] = await Promise.all([
     fs.readFile(resolved, 'utf8'),
     fs.stat(resolved),
@@ -87,7 +112,8 @@ async function readDocumentWithDraft(
     mtimeMs: stat.mtimeMs,
     hasDraft,
     draftContent: hasDraft && draft ? draft.content : undefined,
-    draftSavedAtMs: hasDraft && draft ? draft.savedAtMs : undefined
+    draftSavedAtMs: hasDraft && draft ? draft.savedAtMs : undefined,
+    sourceKind: 'markdown'
   }
 }
 
@@ -95,6 +121,7 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
   const {
     userDataDir,
     draftsDir,
+    docxPreviewCacheDir,
     bundledFontsDir,
     getMainWindow,
     offlineGuard,
@@ -155,7 +182,7 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
     if (!filePath) return null
     addAssetRoot(allowedAssetRoots, path.dirname(filePath))
     await recordRecentFile(userDataDir, filePath)
-    return readDocumentWithDraft(filePath, draftsDir)
+    return readDocumentWithDraft(filePath, draftsDir, docxPreviewCacheDir)
   })
 
   ipcMain.handle(IPC_CHANNELS.READ_DOCUMENT, async (_event, filePath: string) => {
@@ -171,13 +198,48 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
         })
       }
     }
-    return readDocumentWithDraft(resolved, draftsDir)
+    return readDocumentWithDraft(resolved, draftsDir, docxPreviewCacheDir)
   })
+
+  ipcMain.handle(
+    IPC_CHANNELS.MATERIALIZE_DOCX,
+    async (_event, docxPath: string, content: string, customName?: string) => {
+      const result = await materializeDocxToMarkdown(
+        docxPath,
+        content,
+        docxPreviewCacheDir,
+        customName
+      )
+      if (result.ok) {
+        addAssetRoot(allowedAssetRoots, path.dirname(result.path))
+        await recordRecentFile(userDataDir, result.path)
+        const settings = await loadAppSettings(userDataDir)
+        if (settings.lastWorkspacePath) {
+          const rel = path.relative(path.resolve(settings.lastWorkspacePath), result.path)
+          if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
+            await updateWorkspaceMetadata(settings.lastWorkspacePath, {
+              lastOpenedFile: result.path
+            })
+          }
+        }
+      }
+      return result
+    }
+  )
 
   ipcMain.handle(
     IPC_CHANNELS.SAVE_DOCUMENT,
     async (_event, filePath: string, content: string): Promise<SaveResult> => {
       const resolved = path.resolve(filePath)
+      if (resolved.toLowerCase().endsWith('.docx')) {
+        return {
+          ok: false,
+          path: resolved,
+          mtimeMs: 0,
+          durationMs: 0,
+          error: 'Word 文档不会直接覆盖，请通过自动转换保存为 Markdown。'
+        }
+      }
       try {
         const durationMs = await writeFileAtomic(resolved, content)
         const stat = await fs.stat(resolved)
@@ -345,6 +407,18 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
         ...(overrideSettings ?? {})
       }
       return aiService.testConnection(merged)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.AI_INSPECT_MODEL,
+    async (_event, overrideSettings?: Partial<AiSettings>) => {
+      const settings = await loadAppSettings(userDataDir)
+      const merged: AiSettings = {
+        ...settings.ai,
+        ...(overrideSettings ?? {})
+      }
+      return aiService.inspectModelContext(merged)
     }
   )
 

@@ -1,5 +1,11 @@
 appId: dev.lithedesk.app
 productName: LitheDesk
+compression: maximum
+
+electronLanguages:
+  - zh-CN
+  - zh-TW
+  - en-US
 
 directories:
   buildResources: build
@@ -17,6 +23,48 @@ files:
   - '!.forgejo/**'
   - '!.github/**'
   - '!scripts/**'
+  # Renderer-only deps already bundled into out/renderer/
+  - '!node_modules/lucide-react/**'
+  - '!node_modules/@tiptap/**'
+  - '!node_modules/prosemirror-*/**'
+  - '!node_modules/@floating-ui/**'
+  - '!node_modules/react/**'
+  - '!node_modules/react-dom/**'
+  - '!node_modules/scheduler/**'
+  - '!node_modules/marked/**'
+  - '!node_modules/linkifyjs/**'
+  - '!node_modules/use-sync-external-store/**'
+  - '!node_modules/rope-sequence/**'
+  - '!node_modules/orderedmap/**'
+  - '!node_modules/w3c-keyname/**'
+  - '!node_modules/crelt/**'
+  - '!node_modules/csstype/**'
+  - '!node_modules/@types/**'
+  # Unused docx build formats & sub-entrypoints (keep index.cjs and index.umd.cjs for package.json main)
+  - '!node_modules/docx/dist/*.iife.js'
+  - '!node_modules/docx/dist/*.mjs'
+  - '!node_modules/docx/dist/{bibliography,charts,embedded-files,html,layout,macros,math,shapes,signature-lines,watermarks}.*'
+  # Unused pdfjs-dist builds/viewer (keep legacy/build/pdf.min.mjs, pdf.worker.min.mjs, cmaps, LICENSE)
+  - '!node_modules/pdfjs-dist/build/**'
+  - '!node_modules/pdfjs-dist/web/**'
+  - '!node_modules/pdfjs-dist/legacy/web/**'
+  - '!node_modules/pdfjs-dist/wasm/**'
+  - '!node_modules/pdfjs-dist/types/**'
+  - '!node_modules/pdfjs-dist/image_decoders/**'
+  - '!node_modules/pdfjs-dist/iccs/**'
+  - '!node_modules/pdfjs-dist/standard_fonts/**'
+  - '!node_modules/pdfjs-dist/legacy/build/pdf.mjs'
+  - '!node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'
+  - '!node_modules/pdfjs-dist/legacy/build/pdf.renderer.*'
+  - '!node_modules/pdfjs-dist/legacy/build/pdf.sandbox.*'
+  # Non-runtime maps, type declarations, and docs
+  - '!node_modules/**/*.map'
+  - '!node_modules/**/*.d.ts'
+  - '!node_modules/**/*.d.cts'
+  - '!node_modules/**/*.d.mts'
+  - '!node_modules/**/README*'
+  - '!node_modules/**/CHANGELOG*'
+  - '!node_modules/**/HISTORY*'
 
 linux:
   target:

@@ -62,17 +62,23 @@ function makeRefId(resolvedPath: string): string {
 
 function resolvePdfWorkerUrl(): string | null {
   try {
-    const workerPath = nodeRequire.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')
+    const workerPath = nodeRequire.resolve('pdfjs-dist/legacy/build/pdf.worker.min.mjs')
     return pathToFileURL(workerPath).href
   } catch {
-    return null
+    try {
+      const workerPath = nodeRequire.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')
+      return pathToFileURL(workerPath).href
+    } catch {
+      return null
+    }
   }
 }
 
 async function extractPdfText(
   buffer: Buffer
 ): Promise<{ text: string; pageCount: number; nonWhitespaceChars: number }> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  // @ts-expect-error pdf.min.mjs ships without a sibling .d.mts file in pdfjs-dist
+  const pdfjs = (await import('pdfjs-dist/legacy/build/pdf.min.mjs')) as typeof import('pdfjs-dist/legacy/build/pdf.mjs')
   const workerUrl = resolvePdfWorkerUrl()
   if (workerUrl && pdfjs.GlobalWorkerOptions) {
     pdfjs.GlobalWorkerOptions.workerSrc = workerUrl

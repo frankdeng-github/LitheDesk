@@ -21,6 +21,21 @@ describe('release packaging config', () => {
     expect(content).toContain('dev.lithedesk.app.metainfo.xml=/usr/share/metainfo/dev.lithedesk.app.metainfo.xml')
   })
 
+  it('keeps Electron slimming guardrails without excluding cmaps or license files', () => {
+    const configPath = path.join(ROOT_DIR, 'electron-builder.yml')
+    const content = fs.readFileSync(configPath, 'utf8')
+    expect(content).toContain('compression: maximum')
+    expect(content).toContain('electronLanguages:')
+    expect(content).toContain('- zh-CN')
+    expect(content).toContain('- en-US')
+    expect(content).toContain("!node_modules/lucide-react/**")
+    expect(content).toContain("!node_modules/@tiptap/**")
+    expect(content).toContain("!node_modules/pdfjs-dist/build/**")
+    expect(content).toContain("!node_modules/**/*.map")
+    expect(content).not.toContain("!node_modules/pdfjs-dist/cmaps/**")
+    expect(content).not.toContain("!node_modules/**/LICENSE*")
+  })
+
   it('includes valid AppStream metainfo and real GitHub homepage', () => {
     const metainfoPath = path.join(ROOT_DIR, 'build', 'dev.lithedesk.app.metainfo.xml')
     expect(fs.existsSync(metainfoPath)).toBe(true)

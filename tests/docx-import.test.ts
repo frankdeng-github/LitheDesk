@@ -1,7 +1,18 @@
 import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { Document, HeadingLevel, ImageRun, Packer, Paragraph, Table, TableCell, TableRow, TextRun } from 'docx'
+import {
+  AlignmentType,
+  Document,
+  HeadingLevel,
+  ImageRun,
+  Packer,
+  Paragraph,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun
+} from 'docx'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   htmlToGfmMarkdown,
@@ -139,6 +150,58 @@ describe('docx preview & materialization lifecycle', () => {
     // Original files remain intact
     expect(await fs.readFile(existingMdPath, 'utf8')).toBe('# 旧版本')
     expect(await fs.readFile(docxPath)).toEqual(originalBuffer)
+  })
+})
+
+describe('docx alignment import', () => {
+  it('preserves Word paragraph and table cell alignments without leaking internal markers', async () => {
+    const dir = await makeTempDir('lithedesk-docx-align-')
+    const cacheDir = await makeTempDir('lithedesk-docx-align-cache-')
+    const docxPath = path.join(dir, 'aligned.docx')
+
+    const doc = new Document({
+      sections: [
+        {
+          children: [
+            new Paragraph({
+              text: '居中主标题',
+              heading: HeadingLevel.HEADING_1,
+              alignment: AlignmentType.CENTER
+            }),
+            new Paragraph({
+              text: '右对齐落款',
+              alignment: AlignmentType.RIGHT
+            }),
+            new Paragraph({
+              text: '两端对齐正文',
+              alignment: AlignmentType.BOTH
+            }),
+            new Table({
+              rows: [
+                new TableRow({
+                  children: [
+                    new TableCell({ children: [new Paragraph({ text: '项目' })] }),
+                    new TableCell({
+                      children: [new Paragraph({ text: '数值', alignment: AlignmentType.CENTER })]
+                    })
+                  ]
+                })
+              ]
+            })
+          ]
+        }
+      ]
+    })
+
+    await fs.writeFile(docxPath, await Packer.toBuffer(doc))
+    const preview = await importDocxForPreview(docxPath, cacheDir)
+    expect(preview.markdown).not.toContain('@@LITHE_ALIGN:')
+    expect(preview.markdown).toContain('<div align="center">')
+    expect(preview.markdown).toContain('# 居中主标题')
+    expect(preview.markdown).toContain('<div align="right">')
+    expect(preview.markdown).toContain('右对齐落款')
+    expect(preview.markdown).toContain('<div align="justify">')
+    expect(preview.markdown).toContain('| --- | :---: |')
   })
 })
 

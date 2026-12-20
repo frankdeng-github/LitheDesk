@@ -101,14 +101,21 @@ export type ExportInlineRun =
   | { kind: 'strike'; text: string }
   | { kind: 'code'; text: string }
 
+export type ExportTextAlign = 'left' | 'center' | 'right' | 'justify'
+
 export type ExportBlock =
-  | { type: 'heading'; level: 1 | 2 | 3 | 4; runs: ExportInlineRun[]; raw: string }
-  | { type: 'paragraph'; runs: ExportInlineRun[]; raw: string }
+  | { type: 'heading'; level: 1 | 2 | 3 | 4; runs: ExportInlineRun[]; raw: string; align?: ExportTextAlign }
+  | { type: 'paragraph'; runs: ExportInlineRun[]; raw: string; align?: ExportTextAlign }
   | { type: 'list'; ordered: boolean; items: ExportInlineRun[][] }
   | { type: 'blockquote'; runs: ExportInlineRun[]; raw: string }
   | { type: 'code'; language: string; code: string }
-  | { type: 'table'; headers: ExportInlineRun[][]; rows: ExportInlineRun[][][] }
-  | { type: 'image'; alt: string; src: string }
+  | {
+      type: 'table'
+      headers: ExportInlineRun[][]
+      rows: ExportInlineRun[][][]
+      alignments?: Array<'left' | 'center' | 'right' | null>
+    }
+  | { type: 'image'; alt: string; src: string; align?: ExportTextAlign }
   | { type: 'hr' }
 
 const INLINE_TOKEN_RE = /(\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|`[^`]+`|\*[^*]+\*|_[^_]+_)/g
@@ -150,6 +157,39 @@ function parseInlineRuns(text: string): ExportInlineRun[] {
 function splitTableRow(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
   return trimmed.split('|').map((cell) => cell.trim())
+}
+
+function parseTableColumnAlignments(separatorLine: string): Array<'left' | 'center' | 'right' | null> {
+  return splitTableRow(separatorLine).map((cell) => {
+    const trimmed = cell.trim()
+    if (trimmed.startsWith(':') && trimmed.endsWith(':')) return 'center'
+    if (trimmed.endsWith(':')) return 'right'
+    if (trimmed.startsWith(':')) return 'left'
+    return null
+  })
+}
+
+function parseAlignAttr(attrStr: string): ExportTextAlign | null {
+  const alignMatch = /\balign\s*=\s*["'](left|center|right|justify)["']/i.exec(attrStr)
+  if (alignMatch && alignMatch[1]) {
+    return alignMatch[1].toLowerCase() as ExportTextAlign
+  }
+  const styleMatch = /\bstyle\s*=\s*["'][^"']*text-align\s*:\s*(left|center|right|justify)[^"']*["']/i.exec(
+    attrStr
+  )
+  if (styleMatch && styleMatch[1]) {
+    return styleMatch[1].toLowerCase() as ExportTextAlign
+  }
+  return null
+}
+
+function attachAlignToBlocks(blocks: ExportBlock[], align: ExportTextAlign): ExportBlock[] {
+  return blocks.map((block) => {
+    if (block.type === 'heading' || block.type === 'paragraph' || block.type === 'image') {
+      return { ...block, align }
+    }
+    return block
+  })
 }
 
 function isTableSeparatorLine(line: string): boolean {
@@ -221,9 +261,50 @@ export function parseMarkdownBlocksForExport(markdown: string): ExportBlock[] {
       continue
     }
 
+    // Multi-line <div align="..."> ... </div>
+    const openDivMatch = /^<div\s+([^>]+)>$/i.exec(trimmed)
+    if (openDivMatch) {
+      const divAlign = parseAlignAttr(openDivMatch[1]!)
+      if (divAlign) {
+        let j = i + 1
+        let depth = 1
+        while (j < lines.length && depth > 0) {
+          const innerTrim = (lines[j] ?? '').trim()
+          if (/^<div\b[^>]*>$/i.test(innerTrim)) depth += 1
+          else if (/^<\/div>$/i.test(innerTrim)) depth -= 1
+          if (depth > 0) j++
+        }
+        if (depth === 0) {
+          const innerMd = lines.slice(i + 1, j).join('\n')
+          const innerBlocks = parseMarkdownBlocksForExport(innerMd)
+          blocks.push(...attachAlignToBlocks(innerBlocks, divAlign))
+          i = j + 1
+          continue
+        }
+      }
+    }
+
+    // Single-line <p|h1-h6|div align="...">...</tag>
+    const singleAlignMatch = /^<(p|h[1-6]|div)\s+([^>]+)>([\s\S]*)<\/\1>$/i.exec(trimmed)
+    if (singleAlignMatch) {
+      const tag = singleAlignMatch[1]!.toLowerCase()
+      const singleAlign = parseAlignAttr(singleAlignMatch[2]!)
+      if (singleAlign) {
+        let inner = (singleAlignMatch[3] ?? '').trim()
+        if (tag.startsWith('h')) {
+          inner = `${'#'.repeat(Number(tag[1]))} ${inner}`
+        }
+        const innerBlocks = parseMarkdownBlocksForExport(inner)
+        blocks.push(...attachAlignToBlocks(innerBlocks, singleAlign))
+        i++
+        continue
+      }
+    }
+
     // Table
     if (trimmed.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1] ?? '')) {
       const headers = splitTableRow(trimmed).map((cell) => parseInlineRuns(cell))
+      const alignments = parseTableColumnAlignments(lines[i + 1] ?? '')
       i += 2
       const rows: ExportInlineRun[][][] = []
       while (i < lines.length) {
@@ -232,7 +313,7 @@ export function parseMarkdownBlocksForExport(markdown: string): ExportBlock[] {
         rows.push(splitTableRow(rowLine).map((cell) => parseInlineRuns(cell)))
         i++
       }
-      blocks.push({ type: 'table', headers, rows })
+      blocks.push({ type: 'table', headers, rows, alignments })
       continue
     }
 

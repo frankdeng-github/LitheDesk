@@ -2,7 +2,7 @@
 
 面向中文正式材料、报告、公文与日常长文写作的**离线优先、轻量级 AI 写作与成稿工作台**。
 
-> 当前版本：`v0.1.7` · 许可协议：[MIT](./package.json) · 第三方声明：[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
+> 当前版本：`v0.1.8` · 许可协议：[MIT](./package.json) · 第三方声明：[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)
 
 ## 核心特性
 

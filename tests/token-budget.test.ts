@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { computeContextBudget, estimateTokenCount } from '../src/shared/token-budget'
+import {
+  OLLAMA_AUTO_CAP_TOKENS,
+  computeContextBudget,
+  estimateTokenCount,
+  formatTokenCount,
+  inferModelContextWindowTokens,
+  resolveEffectiveContextBudget
+} from '../src/shared/token-budget'
 
 describe('token-budget', () => {
   describe('estimateTokenCount', () => {
@@ -75,6 +82,44 @@ describe('token-budget', () => {
       expect(safe.totalChars).toBe(0)
       expect(safe.maxContextChars).toBe(1)
       expect(safe.level).toBe('ok')
+    })
+  })
+
+  describe('inferModelContextWindowTokens & resolveEffectiveContextBudget', () => {
+    it('infers sensible cloud defaults and caps local Ollama in auto mode', () => {
+      expect(inferModelContextWindowTokens('openai-compatible', 'gemini-2.5-flash').effectiveTokens).toBe(
+        1_000_000
+      )
+      expect(inferModelContextWindowTokens('openai-compatible', 'claude-3-7-sonnet').effectiveTokens).toBe(
+        200_000
+      )
+      expect(inferModelContextWindowTokens('openai-compatible', 'deepseek-chat').effectiveTokens).toBe(
+        128_000
+      )
+      const ollamaCapped = inferModelContextWindowTokens('ollama', 'qwen2.5:7b', 131072)
+      expect(ollamaCapped.detectedTokens).toBe(131072)
+      expect(ollamaCapped.effectiveTokens).toBe(OLLAMA_AUTO_CAP_TOKENS)
+      expect(ollamaCapped.cappedForLocalVram).toBe(true)
+    })
+
+    it('honors manual contextWindowTokens override and formats labels cleanly', () => {
+      const resolved = resolveEffectiveContextBudget(
+        {
+          provider: 'ollama',
+          model: 'qwen2.5:7b',
+          contextWindowTokens: 65536,
+          maxDocumentContextChars: 12000
+        },
+        131072
+      )
+      expect(resolved.isAuto).toBe(false)
+      expect(resolved.tokens).toBe(65536)
+      expect(resolved.cappedForLocalVram).toBe(false)
+
+      expect(formatTokenCount(1_000_000)).toBe('1M')
+      expect(formatTokenCount(131072)).toBe('128K')
+      expect(formatTokenCount(32768)).toBe('32K')
+      expect(formatTokenCount(8944)).toBe('8944')
     })
   })
 })

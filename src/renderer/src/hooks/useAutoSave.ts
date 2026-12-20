@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { SaveResult } from '@shared/ipc'
 
 export type SaveStatus = 'saved' | 'draft-saved' | 'unsaved' | 'saving'
 
@@ -12,6 +13,7 @@ interface UseAutoSaveOptions {
   onSaved: (path: string, durationMs: number) => void
   onError: (message: string) => void
   onRequestSaveAs?: (content: string) => Promise<void>
+  onCustomSave?: (path: string, content: string) => Promise<SaveResult>
 }
 
 export function useAutoSave({
@@ -23,7 +25,8 @@ export function useAutoSave({
   debounceMs = 800,
   onSaved,
   onError,
-  onRequestSaveAs
+  onRequestSaveAs,
+  onCustomSave
 }: UseAutoSaveOptions) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>(initialStatus)
   const seqRef = useRef(0)
@@ -33,12 +36,14 @@ export function useAutoSave({
   const latestTitleRef = useRef<string | undefined>(title)
   const latestIsDirtyRef = useRef<boolean>(isDirty)
   const latestStatusRef = useRef<SaveStatus>(saveStatus)
+  const latestCustomSaveRef = useRef(onCustomSave)
 
   latestPathRef.current = documentPath
   latestContentRef.current = content
   latestTitleRef.current = title
   latestIsDirtyRef.current = isDirty
   latestStatusRef.current = saveStatus
+  latestCustomSaveRef.current = onCustomSave
 
   const cancelPending = useCallback(() => {
     if (timerRef.current !== null) {
@@ -93,7 +98,10 @@ export function useAutoSave({
 
       setSaveStatus('saving')
       try {
-        const result = await window.litheDesk.saveDocument(currentPath, currentContent)
+        const customSave = latestCustomSaveRef.current
+        const result = customSave
+          ? await customSave(currentPath, currentContent)
+          : await window.litheDesk.saveDocument(currentPath, currentContent)
         if (seqRef.current !== mySeq) return true
         if (result.ok) {
           setSaveStatus('saved')

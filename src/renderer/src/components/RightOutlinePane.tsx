@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Editor } from '@tiptap/react'
-import type { AiSettings, ReferenceDocSummary } from '@shared/ipc'
+import type { AiModelContextInfo, AiSettings, ReferenceDocSummary } from '@shared/ipc'
 import { AiChatPane } from './AiChatPane'
 
 interface HeadingItem {
@@ -13,8 +13,10 @@ interface RightOutlinePaneProps {
   editor: Editor | null
   documentContent: string
   aiSettings: AiSettings | null
+  modelContextInfo: AiModelContextInfo | null
   references: ReferenceDocSummary[]
   onOpenSettings: () => void
+  onQuickChangeContextWindow: (tokens: number | null) => void
   onError: (message: string) => void
 }
 
@@ -41,8 +43,10 @@ export function RightOutlinePane({
   editor,
   documentContent,
   aiSettings,
+  modelContextInfo,
   references,
   onOpenSettings,
+  onQuickChangeContextWindow,
   onError
 }: RightOutlinePaneProps) {
   const [activeTab, setActiveTab] = useState<RightTab>('outline')
@@ -123,8 +127,10 @@ export function RightOutlinePane({
           editor={editor}
           documentContent={documentContent}
           aiSettings={aiSettings}
+          modelContextInfo={modelContextInfo}
           references={references}
           onOpenSettings={onOpenSettings}
+          onQuickChangeContextWindow={onQuickChangeContextWindow}
           onError={onError}
         />
       )}

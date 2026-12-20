@@ -4,6 +4,11 @@ import { DEFAULT_EDITOR_FONT_FAMILY, isEditorFontSelection } from '@shared/edito
 import type { AiSettings, AppSettings, ExportSettings, UpdateSettings } from '@shared/ipc'
 import { PERFORMANCE_BUDGETS } from '@shared/metrics'
 import {
+  LEGACY_DEFAULT_MAX_CONTEXT_CHARS,
+  MAX_CONTEXT_WINDOW_TOKENS,
+  MIN_CONTEXT_WINDOW_TOKENS
+} from '@shared/token-budget'
+import {
   DEFAULT_SIDEBAR_WIDTH,
   clampSidebarWidth,
   type SidebarSettings
@@ -24,7 +29,32 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   apiKey: '',
   model: '',
   temperature: 0.3,
-  maxDocumentContextChars: 12000
+  maxDocumentContextChars: 196923,
+  contextWindowTokens: null
+}
+
+function normalizeContextWindowTokens(value: unknown): number | null {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null
+  if (value < MIN_CONTEXT_WINDOW_TOKENS) return null
+  return Math.min(MAX_CONTEXT_WINDOW_TOKENS, Math.round(value))
+}
+
+function migrateLegacyAiContextWindow(rawAi: Partial<AiSettings> | undefined): number | null {
+  if (!rawAi) return null
+  if (rawAi.contextWindowTokens !== undefined) {
+    return normalizeContextWindowTokens(rawAi.contextWindowTokens)
+  }
+  const legacyChars = rawAi.maxDocumentContextChars
+  if (
+    typeof legacyChars !== 'number' ||
+    !Number.isFinite(legacyChars) ||
+    legacyChars <= 0 ||
+    legacyChars === LEGACY_DEFAULT_MAX_CONTEXT_CHARS
+  ) {
+    return null
+  }
+  return normalizeContextWindowTokens(Math.round(legacyChars * 0.65))
 }
 
 export const DEFAULT_EXPORT_SETTINGS: ExportSettings = {
@@ -84,7 +114,10 @@ export async function loadAppSettings(userDataDir: string): Promise<AppSettings>
         : [],
       ai: {
         ...DEFAULT_AI_SETTINGS,
-        ...(parsed.ai && typeof parsed.ai === 'object' ? parsed.ai : {})
+        ...(parsed.ai && typeof parsed.ai === 'object' ? parsed.ai : {}),
+        contextWindowTokens: migrateLegacyAiContextWindow(
+          parsed.ai && typeof parsed.ai === 'object' ? parsed.ai : undefined
+        )
       },
       export: {
         ...DEFAULT_EXPORT_SETTINGS,
@@ -134,7 +167,11 @@ export async function updateAppSettings(
     ai: {
       ...DEFAULT_AI_SETTINGS,
       ...current.ai,
-      ...(patch.ai && typeof patch.ai === 'object' ? patch.ai : {})
+      ...(patch.ai && typeof patch.ai === 'object' ? patch.ai : {}),
+      contextWindowTokens:
+        patch.ai && 'contextWindowTokens' in patch.ai
+          ? normalizeContextWindowTokens(patch.ai.contextWindowTokens)
+          : normalizeContextWindowTokens(current.ai?.contextWindowTokens)
     },
     export: {
       ...DEFAULT_EXPORT_SETTINGS,

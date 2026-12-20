@@ -33,9 +33,10 @@ export function toDisplayImageUrl(src: string, baseDir: string | null): string {
   }
 
   const normalizedBase = normalizeSlashes(baseDir).replace(/\/+$/, '')
-  const absolutePath = normalizedSrc.startsWith('/')
-    ? normalizedSrc
-    : `${normalizedBase}/${normalizedSrc}`
+  const absolutePath =
+    normalizedSrc.startsWith('/') || /^[a-zA-Z]:\//.test(normalizedSrc)
+      ? normalizedSrc
+      : `${normalizedBase}/${normalizedSrc}`
 
   return `${LOCAL_ASSET_PREFIX}${encodeURI(absolutePath)}`
 }

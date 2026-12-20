@@ -38,6 +38,7 @@ export const IPC_CHANNELS = {
   RENAME_DOCUMENT: 'workspace:rename-document',
   OPEN_SINGLE_FILE: 'document:open-single-file',
   READ_DOCUMENT: 'document:read',
+  MATERIALIZE_DOCX: 'document:materialize-docx',
   SAVE_DOCUMENT: 'document:save',
   SAVE_DOCUMENT_AS: 'document:save-as',
   SAVE_DRAFT: 'document:save-draft',
@@ -56,6 +57,7 @@ export const IPC_CHANNELS = {
   AI_PROBE_OLLAMA: 'ai:probe-ollama',
   AI_LIST_MODELS: 'ai:list-models',
   AI_TEST_CONNECTION: 'ai:test-connection',
+  AI_INSPECT_MODEL: 'ai:inspect-model',
   AI_STREAM_START: 'ai:stream-start',
   AI_STREAM_ABORT: 'ai:stream-abort',
   AI_STREAM_EVENT: 'ai:stream-event',
@@ -111,6 +113,16 @@ export interface DocumentPayload {
   hasDraft: boolean
   draftContent?: string
   draftSavedAtMs?: number
+  sourceKind?: 'markdown' | 'docx'
+  sourceDocxPath?: string
+  existingSiblingMarkdownPath?: string | null
+  suggestedMarkdownPath?: string
+}
+
+export interface MaterializeDocxResult extends SaveResult {
+  name?: string
+  content?: string
+  rewrittenImages?: Record<string, string>
 }
 
 export interface DraftRecord {
@@ -137,6 +149,7 @@ export interface AiSettings {
   model: string
   temperature: number
   maxDocumentContextChars: number
+  contextWindowTokens?: number | null
 }
 
 export interface AiModelInfo {
@@ -144,6 +157,16 @@ export interface AiModelInfo {
   name: string
   sizeBytes?: number
   modifiedAt?: string
+  contextLength?: number
+}
+
+export interface AiModelContextInfo {
+  provider: AiProviderMode
+  model: string
+  detectedTokens: number | null
+  effectiveTokens: number
+  source: 'manual' | 'reported' | 'inferred' | 'default'
+  cappedForLocalVram?: boolean
 }
 
 export interface AiProbeResult {
@@ -314,6 +337,11 @@ export interface LitheDeskApi {
   renameDocument: (oldPath: string, newName: string) => Promise<string>
   openSingleFile: () => Promise<DocumentPayload | null>
   readDocument: (filePath: string) => Promise<DocumentPayload>
+  materializeDocxDocument: (
+    docxPath: string,
+    content: string,
+    customName?: string
+  ) => Promise<MaterializeDocxResult>
   saveDocument: (filePath: string, content: string) => Promise<SaveResult>
   saveDocumentAs: (content: string, suggestedName?: string) => Promise<SaveResult | null>
   saveDraft: (filePath: string, content: string, title?: string) => Promise<void>
@@ -334,6 +362,7 @@ export interface LitheDeskApi {
   probeOllama: (baseUrl?: string) => Promise<AiProbeResult>
   listAiModels: (overrideSettings?: Partial<AiSettings>) => Promise<AiProbeResult>
   testAiConnection: (overrideSettings?: Partial<AiSettings>) => Promise<AiProbeResult>
+  inspectAiModelContext: (overrideSettings?: Partial<AiSettings>) => Promise<AiModelContextInfo>
   startAiStream: (request: AiStreamStartRequest) => Promise<void>
   abortAiStream: (requestId: string) => Promise<void>
   onAiStreamEvent: (callback: (event: AiStreamEvent) => void) => () => void

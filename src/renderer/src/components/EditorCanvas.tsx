@@ -17,8 +17,11 @@ interface EditorCanvasProps {
   onOpenSettings: () => void
   onEditorReady: (editor: Editor) => void
   onMarkdownChange: (markdown: string) => void
+  onDropDocumentPath?: (filePath: string) => void
   onError: (message: string) => void
 }
+
+const DROPPABLE_DOC_RE = /\.(docx|md|markdown|txt)$/i
 
 function getDirName(filePath: string | null): string | null {
   if (!filePath) return null
@@ -34,11 +37,14 @@ export function EditorCanvas({
   onOpenSettings,
   onEditorReady,
   onMarkdownChange,
+  onDropDocumentPath,
   onError
 }: EditorCanvasProps) {
   const reportedRef = useRef(false)
   const docPathRef = useRef<string | null>(documentPath)
   docPathRef.current = documentPath
+  const onDropDocumentPathRef = useRef(onDropDocumentPath)
+  onDropDocumentPathRef.current = onDropDocumentPath
 
   const handleImageFile = async (editor: Editor, file: File): Promise<void> => {
     const currentPath = docPathRef.current
@@ -93,10 +99,22 @@ export function EditorCanvas({
           void handleImageFile(editor, imageFile)
           return true
         }
+        const docFile = Array.from(files).find((f) => DROPPABLE_DOC_RE.test(f.name))
+        if (docFile && onDropDocumentPathRef.current) {
+          const resolved = window.litheDesk.getPathForFile(docFile)
+          if (resolved) {
+            event.preventDefault()
+            onDropDocumentPathRef.current(resolved)
+            return true
+          }
+        }
         return false
       }
     },
-    onUpdate({ editor: updated }) {
+    onUpdate({ editor: updated, transaction }) {
+      if (transaction.getMeta('litheSilentAssetRewrite')) {
+        return
+      }
       const markdown = serializeJsonToMarkdown(updated.getJSON())
       onMarkdownChange(markdown)
     }

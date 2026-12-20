@@ -136,4 +136,19 @@ describe('buildChatMessages', () => {
     expect(result.messages[0]?.content).toContain('已按上限截取前 4 字')
     expect(result.messages[1]).toEqual({ role: 'user', content: '概括重点' })
   })
+
+  it('uses smart head + BM25 middle + tail budgeting when safeLimit >= 400 and overflows', () => {
+    const head = '开头背景：项目于2026年启动。\n\n'
+    const filler = '常规会议记录与日常事务进展汇总。\n\n'.repeat(40)
+    const relevant = '关键指标：本次架构重构将冷启动耗时从800ms降低至240ms。\n\n'
+    const tail = '结尾总结：后续重点推进跨平台稳定性验收。'
+    const doc = head + filler + relevant + filler + tail
+
+    const result = buildChatMessages([], '冷启动耗时指标是多少？', doc, 900)
+    expect(result.truncated).toBe(true)
+    expect(result.includedChars).toBeLessThanOrEqual(900)
+    expect(result.messages[0]?.content).toContain('开头背景')
+    expect(result.messages[0]?.content).toContain('240ms')
+    expect(result.messages[0]?.content).toContain('结尾总结')
+  })
 })

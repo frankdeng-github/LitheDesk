@@ -1,4 +1,5 @@
 import type {
+  AiModelContextInfo,
   AiModelInfo,
   AiProbeResult,
   AiSettings,
@@ -6,6 +7,11 @@ import type {
   AiStreamStartRequest
 } from '@shared/ipc'
 import { parseOllamaNdjsonLines, parseSseLines } from '@shared/ai-stream'
+import {
+  MAX_CONTEXT_WINDOW_TOKENS,
+  MIN_CONTEXT_WINDOW_TOKENS,
+  inferModelContextWindowTokens
+} from '@shared/token-budget'
 
 const MAX_REDIRECT_HOPS = 2
 const PROBE_TIMEOUT_MS = 2500
@@ -29,6 +35,7 @@ export interface AiService {
   probeOllama: (baseUrl: string) => Promise<AiProbeResult>
   listModels: (settings: AiSettings) => Promise<AiProbeResult>
   testConnection: (settings: AiSettings) => Promise<AiProbeResult>
+  inspectModelContext: (settings: AiSettings) => Promise<AiModelContextInfo>
   startStream: (
     request: AiStreamStartRequest,
     settings: AiSettings,
@@ -59,6 +66,18 @@ export function createAiService(options: AiServiceOptions): AiService {
   const { checkUrl } = options
   const fetchFn: typeof fetch = options.fetchImpl ?? globalThis.fetch
   const activeStreams = new Map<string, AbortController>()
+  const modelContextCache = new Map<string, number>()
+
+  function readPositiveContextLength(value: unknown): number | null {
+    if (typeof value === 'number' && Number.isFinite(value) && value >= MIN_CONTEXT_WINDOW_TOKENS) {
+      return Math.min(MAX_CONTEXT_WINDOW_TOKENS, Math.round(value))
+    }
+    return null
+  }
+
+  function cacheKey(baseUrl: string, modelId: string): string {
+    return `${normalizeBaseUrl(baseUrl)}::${modelId.trim().toLowerCase()}`
+  }
 
   async function safeFetch(url: string, init: RequestInit = {}): Promise<Response> {
     let currentUrl = url
@@ -199,13 +218,33 @@ export function createAiService(options: AiServiceOptions): AiService {
       }
 
       const data = (await res.json()) as {
-        data?: Array<{ id?: unknown }>
+        data?: Array<{
+          id?: unknown
+          context_length?: unknown
+          context_window?: unknown
+          max_model_len?: unknown
+          input_token_limit?: unknown
+          max_context_length?: unknown
+          top_provider?: { context_length?: unknown }
+        }>
       }
       const models: AiModelInfo[] = Array.isArray(data.data)
         ? data.data
             .map((item) => {
               if (typeof item.id !== 'string' || !item.id) return null
-              return { id: item.id, name: item.id } satisfies AiModelInfo
+              const contextLength =
+                readPositiveContextLength(item.context_length) ??
+                readPositiveContextLength(item.context_window) ??
+                readPositiveContextLength(item.max_model_len) ??
+                readPositiveContextLength(item.input_token_limit) ??
+                readPositiveContextLength(item.max_context_length) ??
+                readPositiveContextLength(item.top_provider?.context_length)
+              if (contextLength !== null) {
+                modelContextCache.set(cacheKey(normalized, item.id), contextLength)
+              }
+              const info: AiModelInfo = { id: item.id, name: item.id }
+              if (contextLength !== null) info.contextLength = contextLength
+              return info
             })
             .filter((item): item is AiModelInfo => item !== null)
         : []
@@ -242,6 +281,89 @@ export function createAiService(options: AiServiceOptions): AiService {
 
   async function testConnection(settings: AiSettings): Promise<AiProbeResult> {
     return listModels(settings)
+  }
+
+  async function inspectOllamaContextLength(baseUrl: string, model: string): Promise<number | null> {
+    const key = cacheKey(baseUrl, model)
+    const cached = modelContextCache.get(key)
+    if (cached !== undefined) return cached
+
+    const normalized = normalizeBaseUrl(baseUrl)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS)
+    try {
+      const res = await safeFetch(`${normalized}/api/show`, {
+        method: 'POST',
+        headers: new Headers({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ model }),
+        signal: controller.signal
+      })
+      if (!res.ok) return null
+      const data = (await res.json()) as {
+        model_info?: Record<string, unknown>
+        parameters?: unknown
+      }
+      let detected: number | null = null
+      if (data.model_info && typeof data.model_info === 'object') {
+        for (const [k, v] of Object.entries(data.model_info)) {
+          if (k.endsWith('.context_length')) {
+            detected = readPositiveContextLength(v)
+            if (detected !== null) break
+          }
+        }
+      }
+      if (detected === null && typeof data.parameters === 'string') {
+        const match = data.parameters.match(/\bnum_ctx\s+(\d+)/i)
+        if (match && match[1]) {
+          detected = readPositiveContextLength(Number(match[1]))
+        }
+      }
+      if (detected !== null) {
+        modelContextCache.set(key, detected)
+      }
+      return detected
+    } catch {
+      return null
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  async function inspectModelContext(settings: AiSettings): Promise<AiModelContextInfo> {
+    const model = settings.model.trim()
+    const baseUrl =
+      settings.provider === 'ollama' ? settings.ollamaBaseUrl : settings.openaiBaseUrl
+    let detectedTokens: number | null = model ? (modelContextCache.get(cacheKey(baseUrl, model)) ?? null) : null
+
+    if (settings.provider === 'ollama' && model && detectedTokens === null) {
+      detectedTokens = await inspectOllamaContextLength(baseUrl, model)
+    }
+
+    const manual = settings.contextWindowTokens
+    if (
+      typeof manual === 'number' &&
+      Number.isFinite(manual) &&
+      manual >= MIN_CONTEXT_WINDOW_TOKENS
+    ) {
+      return {
+        provider: settings.provider,
+        model,
+        detectedTokens,
+        effectiveTokens: Math.min(MAX_CONTEXT_WINDOW_TOKENS, Math.round(manual)),
+        source: 'manual',
+        cappedForLocalVram: false
+      }
+    }
+
+    const inferred = inferModelContextWindowTokens(settings.provider, model, detectedTokens)
+    return {
+      provider: settings.provider,
+      model,
+      detectedTokens: inferred.detectedTokens,
+      effectiveTokens: inferred.effectiveTokens,
+      source: inferred.source,
+      cappedForLocalVram: inferred.cappedForLocalVram
+    }
   }
 
   function abortStream(requestId: string): void {
@@ -322,11 +444,22 @@ export function createAiService(options: AiServiceOptions): AiService {
 
         url = `${baseUrl}/api/chat`
         headers = new Headers({ 'Content-Type': 'application/json' })
+        const ollamaOptions: Record<string, number> = { temperature: settings.temperature }
+        if (
+          typeof settings.contextWindowTokens === 'number' &&
+          Number.isFinite(settings.contextWindowTokens) &&
+          settings.contextWindowTokens >= MIN_CONTEXT_WINDOW_TOKENS
+        ) {
+          ollamaOptions.num_ctx = Math.min(
+            MAX_CONTEXT_WINDOW_TOKENS,
+            Math.round(settings.contextWindowTokens)
+          )
+        }
         body = JSON.stringify({
           model,
           messages: request.messages,
           stream: true,
-          options: { temperature: settings.temperature }
+          options: ollamaOptions
         })
         parser = parseOllamaNdjsonLines
       } else {
@@ -452,6 +585,7 @@ export function createAiService(options: AiServiceOptions): AiService {
     probeOllama,
     listModels,
     testConnection,
+    inspectModelContext,
     startStream,
     abortStream,
     abortAll

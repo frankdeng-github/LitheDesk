@@ -8,6 +8,7 @@ import {
   type LocalFontInfo
 } from '@shared/editor-fonts'
 import type {
+  AiModelContextInfo,
   AiSettings,
   DocumentPayload,
   ExportSettings,
@@ -85,6 +86,12 @@ export function App() {
   const [fontFamily, setFontFamily] = useState<EditorFontSelection>(DEFAULT_EDITOR_FONT_FAMILY)
   const [localFonts, setLocalFonts] = useState<LocalFontInfo[]>([])
   const [aiSettings, setAiSettings] = useState<AiSettings | null>(null)
+  const [modelContextInfo, setModelContextInfo] = useState<AiModelContextInfo | null>(null)
+  const [pendingDocxSource, setPendingDocxSource] = useState<{
+    docxPath: string
+    existingSiblingMarkdownPath: string | null
+    suggestedMarkdownPath: string
+  } | null>(null)
   const [exportSettings, setExportSettings] = useState<ExportSettings | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [onboardingOpen, setOnboardingOpen] = useState(false)
@@ -130,8 +137,76 @@ export function App() {
     setInitialMarkdown(nextText)
     setContent(nextText)
     setIsDirty(Boolean(payload.hasDraft))
+    if (payload.sourceKind === 'docx' && payload.sourceDocxPath && payload.suggestedMarkdownPath) {
+      setPendingDocxSource({
+        docxPath: payload.sourceDocxPath,
+        existingSiblingMarkdownPath: payload.existingSiblingMarkdownPath ?? null,
+        suggestedMarkdownPath: payload.suggestedMarkdownPath
+      })
+    } else {
+      setPendingDocxSource(null)
+    }
     setErrorMessage(null)
   }, [])
+
+  const applySilentImageRewrites = useCallback(
+    (rewrittenImages: Record<string, string> | undefined) => {
+      if (!editor || !rewrittenImages || Object.keys(rewrittenImages).length === 0) return
+      const tr = editor.state.tr
+      let changed = false
+      editor.state.doc.descendants((node, pos) => {
+        if (node.type.name === 'image' && typeof node.attrs.src === 'string') {
+          const nextSrc = rewrittenImages[node.attrs.src]
+          if (nextSrc && nextSrc !== node.attrs.src) {
+            tr.setNodeMarkup(pos, undefined, { ...node.attrs, src: nextSrc })
+            changed = true
+          }
+        }
+      })
+      if (changed) {
+        tr.setMeta('litheSilentAssetRewrite', true)
+        editor.view.dispatch(tr)
+      }
+    },
+    [editor]
+  )
+
+  const materializePendingDocx = useCallback(
+    async (markdownText: string, customName?: string): Promise<SaveResult | null> => {
+      if (!pendingDocxSource) return null
+      const result = await window.litheDesk.materializeDocxDocument(
+        pendingDocxSource.docxPath,
+        markdownText,
+        customName
+      )
+      if (!result.ok) {
+        return result
+      }
+      setPendingDocxSource(null)
+      setIsDirty(false)
+      setLastSaveMs(result.durationMs)
+      setDocumentPath(result.path)
+      setFileName(result.name ?? getBaseName(result.path))
+      if (typeof result.content === 'string') {
+        setContent(result.content)
+      }
+      applySilentImageRewrites(result.rewrittenImages)
+      setRecentFiles((prev) =>
+        [result.path, ...prev.filter((p) => p !== result.path)].slice(0, 10)
+      )
+      if (workspacePath) {
+        void window.litheDesk
+          .getWorkspaceTree(workspacePath)
+          .then(setTree)
+          .catch(() => {})
+      }
+      setInfoNotice({
+        message: `已自动转换并保存为「${result.name ?? getBaseName(result.path)}」，原 Word 文档已保留。`
+      })
+      return result
+    },
+    [applySilentImageRewrites, pendingDocxSource, workspacePath]
+  )
 
   const handleSaved = useCallback((savedPath: string, durationMs: number) => {
     setIsDirty(false)
@@ -173,6 +248,15 @@ export function App() {
     [handleSaveAs]
   )
 
+  const handleCustomSave = useCallback(
+    async (_targetPath: string, text: string): Promise<SaveResult> => {
+      const result = await materializePendingDocx(text)
+      if (result) return result
+      return window.litheDesk.saveDocument(_targetPath, text)
+    },
+    [materializePendingDocx]
+  )
+
   const { saveStatus, saveNow, flushPendingSave, markDraftSaved } = useAutoSave({
     documentPath,
     content,
@@ -181,7 +265,8 @@ export function App() {
     debounceMs: 800,
     onSaved: handleSaved,
     onError: reportError,
-    onRequestSaveAs: handleSaveAsVoid
+    onRequestSaveAs: handleSaveAsVoid,
+    onCustomSave: pendingDocxSource ? handleCustomSave : undefined
   })
 
   useEffect(() => {
@@ -567,6 +652,17 @@ export function App() {
         setFileName(/\.[a-z0-9]+$/i.test(trimmed) ? trimmed : `${trimmed}.md`)
         return
       }
+      if (pendingDocxSource) {
+        try {
+          const result = await materializePendingDocx(content, trimmed)
+          if (!result || !result.ok) {
+            reportError(result?.error || '保存 Markdown 副本失败。')
+          }
+        } catch (err) {
+          reportError(err instanceof Error ? err.message : '保存 Markdown 副本失败。')
+        }
+        return
+      }
       try {
         const nextPath = await window.litheDesk.renameDocument(documentPath, trimmed)
         setDocumentPath(nextPath)
@@ -581,13 +677,29 @@ export function App() {
         reportError(err instanceof Error ? err.message : '重命名文档失败。')
       }
     },
-    [documentPath, fileName, refreshTree, reportError, workspacePath]
+    [content, documentPath, fileName, materializePendingDocx, pendingDocxSource, refreshTree, reportError, workspacePath]
   )
 
   const handleInsertImage = useCallback(async () => {
     if (!editor) return
     if (!documentPath) {
       reportError('请先保存当前文档，再插入本地图片。')
+      return
+    }
+    if (pendingDocxSource) {
+      const converted = await materializePendingDocx(content)
+      if (!converted || !converted.ok) {
+        reportError(converted?.error || '请先保存文档后再插入图片。')
+        return
+      }
+      try {
+        const relativePath = await window.litheDesk.importImage(converted.path)
+        if (!relativePath) return
+        const displayUrl = toDisplayImageUrl(relativePath, getDirName(converted.path))
+        editor.chain().focus().setImage({ src: displayUrl, alt: getBaseName(relativePath) }).run()
+      } catch (err) {
+        reportError(err instanceof Error ? err.message : '插入图片失败。')
+      }
       return
     }
     try {
@@ -598,7 +710,7 @@ export function App() {
     } catch (err) {
       reportError(err instanceof Error ? err.message : '插入图片失败。')
     }
-  }, [documentPath, editor, reportError])
+  }, [content, documentPath, editor, materializePendingDocx, pendingDocxSource, reportError])
 
   const handleToggleOfflineLock = useCallback(async () => {
     const next = !offlineLock
@@ -611,6 +723,50 @@ export function App() {
       reportError(err instanceof Error ? err.message : '更新离线安全锁状态失败。')
     }
   }, [offlineLock, reportError])
+
+  useEffect(() => {
+    if (!aiSettings) {
+      setModelContextInfo(null)
+      return
+    }
+    let active = true
+    void window.litheDesk
+      .inspectAiModelContext(aiSettings)
+      .then((info) => {
+        if (active) setModelContextInfo(info)
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [
+    aiSettings?.provider,
+    aiSettings?.model,
+    aiSettings?.ollamaBaseUrl,
+    aiSettings?.openaiBaseUrl,
+    aiSettings?.contextWindowTokens
+  ])
+
+  const handleQuickChangeContextWindow = useCallback(
+    (nextTokens: number | null) => {
+      if (!aiSettings) return
+      const nextAi: AiSettings = {
+        ...aiSettings,
+        contextWindowTokens: nextTokens,
+        ...(nextTokens !== null ? { maxDocumentContextChars: Math.floor(nextTokens / 0.65) } : {})
+      }
+      setAiSettings(nextAi)
+      void window.litheDesk
+        .updateSettings({ ai: nextAi })
+        .then((updated) => {
+          setAiSettings(updated.ai)
+        })
+        .catch((err) => {
+          reportError(err instanceof Error ? err.message : '保存上下文上限失败。')
+        })
+    },
+    [aiSettings, reportError]
+  )
 
   const handleSaveAiSettings = useCallback(
     async (next: AiSettings) => {
@@ -960,6 +1116,8 @@ export function App() {
             onDropReferencePaths={(paths) => void handleDropReferencePaths(paths)}
             onToggleReference={(refId, enabled) => void handleToggleReference(refId, enabled)}
             onRemoveReference={(refId) => void handleRemoveReference(refId)}
+            onOpenReference={(path) => void handleSelectFile(path)}
+            onAddFileToReferences={(path) => void handleDropReferencePaths([path])}
           />
         )}
 
@@ -971,6 +1129,26 @@ export function App() {
             onChangeFontFamily={handleChangeFontFamily}
             onInsertImage={() => void handleInsertImage()}
           />
+          {pendingDocxSource && (
+            <div className="docx-preview-banner" role="status">
+              <span>
+                {pendingDocxSource.existingSiblingMarkdownPath
+                  ? `当前为 Word 预览（原文件只读）。同目录已存在「${getBaseName(pendingDocxSource.existingSiblingMarkdownPath)}」，修改将自动另存为「${getBaseName(pendingDocxSource.suggestedMarkdownPath)}」。`
+                  : `当前为 Word 预览（原文件只读），首次编辑将自动转换为「${getBaseName(pendingDocxSource.suggestedMarkdownPath)}」并保留原 .docx。`}
+              </span>
+              {pendingDocxSource.existingSiblingMarkdownPath && (
+                <button
+                  type="button"
+                  className="docx-preview-banner-btn"
+                  onClick={() =>
+                    void handleSelectFile(pendingDocxSource.existingSiblingMarkdownPath!)
+                  }
+                >
+                  打开已有 {getBaseName(pendingDocxSource.existingSiblingMarkdownPath)}
+                </button>
+              )}
+            </div>
+          )}
           <EditorCanvas
             documentKey={documentKey}
             documentPath={documentPath}
@@ -979,6 +1157,7 @@ export function App() {
             onOpenSettings={() => setSettingsOpen(true)}
             onEditorReady={setEditor}
             onMarkdownChange={handleMarkdownChange}
+            onDropDocumentPath={(path) => void handleSelectFile(path)}
             onError={reportError}
           />
         </div>
@@ -988,8 +1167,10 @@ export function App() {
             editor={editor}
             documentContent={content}
             aiSettings={aiSettings}
+            modelContextInfo={modelContextInfo}
             references={references}
             onOpenSettings={() => setSettingsOpen(true)}
+            onQuickChangeContextWindow={handleQuickChangeContextWindow}
             onError={reportError}
           />
         )}
@@ -1005,6 +1186,7 @@ export function App() {
       <AiSettingsModal
         open={settingsOpen}
         aiSettings={aiSettings}
+        modelContextInfo={modelContextInfo}
         offlineLock={offlineLock}
         appVersion={appVersion}
         updateSettings={updateSettings}

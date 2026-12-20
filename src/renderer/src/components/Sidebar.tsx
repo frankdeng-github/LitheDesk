@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
+  BookPlus,
   ChevronDown,
   ChevronRight,
   ChevronsDownUp,
@@ -51,6 +52,8 @@ interface SidebarProps {
   onDropReferencePaths: (paths: string[]) => void
   onToggleReference: (refId: string, enabled: boolean) => void
   onRemoveReference: (refId: string) => void
+  onOpenReference: (filePath: string) => void
+  onAddFileToReferences: (filePath: string) => void
 }
 
 type SidebarTab = 'files' | 'references'
@@ -60,6 +63,10 @@ function getBaseName(filePath: string): string {
   return parts[parts.length - 1] || filePath
 }
 
+function isDocxFile(filePath: string): boolean {
+  return filePath.toLowerCase().endsWith('.docx')
+}
+
 function TreeNode({
   node,
   depth,
@@ -67,7 +74,8 @@ function TreeNode({
   expandedSet,
   onToggleFolder,
   onSelectFile,
-  onCreateInFolder
+  onCreateInFolder,
+  onAddFileToReferences
 }: {
   node: CompactTreeNode
   depth: number
@@ -76,6 +84,7 @@ function TreeNode({
   onToggleFolder: (folderPath: string) => void
   onSelectFile: (filePath: string) => void
   onCreateInFolder: (folderPath: string) => void
+  onAddFileToReferences: (filePath: string) => void
 }) {
   if (node.isDirectory) {
     const isExpanded = expandedSet.has(node.path)
@@ -127,6 +136,7 @@ function TreeNode({
                 onToggleFolder={onToggleFolder}
                 onSelectFile={onSelectFile}
                 onCreateInFolder={onCreateInFolder}
+                onAddFileToReferences={onAddFileToReferences}
               />
             ))}
           </div>
@@ -136,18 +146,39 @@ function TreeNode({
   }
 
   const isActive = activePath === node.path
+  const isDocx = isDocxFile(node.path)
   const paddingLeft = 6 + depth * 10 + 14
   return (
-    <button
-      type="button"
+    <div
       className={`tree-row tree-row--file ${isActive ? 'tree-row--active' : ''}`}
       style={{ paddingLeft }}
+      role="button"
+      tabIndex={0}
       onClick={() => onSelectFile(node.path)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          onSelectFile(node.path)
+        }
+      }}
       title={node.path}
     >
       <FileText size={13} />
       <span className="tree-row-name">{node.name}</span>
-    </button>
+      {isDocx && <span className="tree-file-badge tree-file-badge--docx">DOCX</span>}
+      <button
+        type="button"
+        className="tree-file-ref-btn"
+        title="加入参考资料"
+        aria-label={`将 ${node.name} 加入参考资料`}
+        onClick={(e) => {
+          e.stopPropagation()
+          onAddFileToReferences(node.path)
+        }}
+      >
+        <BookPlus size={12} />
+      </button>
+    </div>
   )
 }
 
@@ -174,7 +205,9 @@ export function Sidebar({
   onAddReferenceFiles,
   onDropReferencePaths,
   onToggleReference,
-  onRemoveReference
+  onRemoveReference,
+  onOpenReference,
+  onAddFileToReferences
 }: SidebarProps) {
   const [activeTab, setActiveTab] = useState<SidebarTab>('files')
   const [searchQuery, setSearchQuery] = useState('')
@@ -369,7 +402,7 @@ export function Sidebar({
                 title={
                   showEmptyFolders
                     ? '当前显示空文件夹，点击隐藏'
-                    : '已隐藏不含 Markdown 的空文件夹，点击显示'
+                    : '已隐藏不含文档的空文件夹，点击显示'
                 }
                 aria-label="显示或隐藏空文件夹"
               >
@@ -406,30 +439,53 @@ export function Sidebar({
               filteredFlatFiles.length > 0 ? (
                 filteredFlatFiles.map((file) => {
                   const isActive = activePath === file.path
+                  const isDocx = isDocxFile(file.path)
                   return (
-                    <button
+                    <div
                       key={file.path}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       className={`flat-file-row ${isActive ? 'flat-file-row--active' : ''}`}
                       onClick={() => onSelectFile(file.path)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          onSelectFile(file.path)
+                        }
+                      }}
                       title={file.path}
                     >
                       <span className="flat-file-name">
                         <FileText size={12} className="flat-file-icon" />
                         <span className="tree-row-name">{file.name}</span>
+                        {isDocx && (
+                          <span className="tree-file-badge tree-file-badge--docx">DOCX</span>
+                        )}
+                        <button
+                          type="button"
+                          className="tree-file-ref-btn"
+                          title="加入参考资料"
+                          aria-label={`将 ${file.name} 加入参考资料`}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            onAddFileToReferences(file.path)
+                          }}
+                        >
+                          <BookPlus size={12} />
+                        </button>
                       </span>
                       {file.relativeDir && (
                         <span className="flat-file-dir">{file.relativeDir}</span>
                       )}
-                    </button>
+                    </div>
                   )
                 })
               ) : (
                 <div className="sidebar-empty">
                   {isSearchActive
-                    ? '未找到匹配的 Markdown 文档'
+                    ? '未找到匹配的文档'
                     : workspacePath
-                      ? '此文件夹暂无 Markdown 文档'
+                      ? '此文件夹暂无 .md / .docx 文档'
                       : '打开文件夹以浏览本地文档'}
                 </div>
               )
@@ -444,11 +500,12 @@ export function Sidebar({
                   onToggleFolder={handleToggleFolder}
                   onSelectFile={onSelectFile}
                   onCreateInFolder={handleCreateInFolder}
+                  onAddFileToReferences={onAddFileToReferences}
                 />
               ))
             ) : (
               <div className="sidebar-empty">
-                {workspacePath ? '此文件夹暂无 Markdown 文档' : '打开文件夹以浏览本地文档'}
+                {workspacePath ? '此文件夹暂无 .md / .docx 文档' : '打开文件夹以浏览本地文档'}
               </div>
             )}
           </div>
@@ -477,6 +534,9 @@ export function Sidebar({
                     >
                       <FileText size={12} />
                       <span className="tree-row-name">{getBaseName(filePath)}</span>
+                      {isDocxFile(filePath) && (
+                        <span className="tree-file-badge tree-file-badge--docx">DOCX</span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -493,6 +553,7 @@ export function Sidebar({
           onDropPaths={onDropReferencePaths}
           onToggle={onToggleReference}
           onRemove={onRemoveReference}
+          onOpenReference={onOpenReference}
         />
       )}
 

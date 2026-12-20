@@ -106,7 +106,11 @@ const api: LitheDeskApi = {
     ipcRenderer.invoke(IPC_CHANNELS.UPDATE_OPEN_RELEASE_PAGE, url),
   revealDownloadedUpdate: () => ipcRenderer.invoke(IPC_CHANNELS.UPDATE_REVEAL_DOWNLOADED),
   launchDownloadedInstaller: () =>
-    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_LAUNCH_INSTALLER)
+    ipcRenderer.invoke(IPC_CHANNELS.UPDATE_LAUNCH_INSTALLER),
+  getWorkspaceExpandedFolders: (workspacePath: string) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_GET_EXPANDED, workspacePath),
+  setWorkspaceExpandedFolders: (workspacePath: string, expandedFolders: string[]) =>
+    ipcRenderer.invoke(IPC_CHANNELS.WORKSPACE_SET_EXPANDED, workspacePath, expandedFolders)
 }
 
 contextBridge.exposeInMainWorld('litheDesk', api)

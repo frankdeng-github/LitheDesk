@@ -5,6 +5,7 @@ import type { ReferenceDocSummary, ReferenceFileKind } from '@shared/ipc'
 interface ReferencePanelProps {
   references: ReferenceDocSummary[]
   busy: boolean
+  fullHeight?: boolean
   onAddFiles: () => void
   onDropPaths: (paths: string[]) => void
   onToggle: (refId: string, enabled: boolean) => void
@@ -38,6 +39,7 @@ function isSupportedFilePath(filePath: string): boolean {
 export function ReferencePanel({
   references,
   busy,
+  fullHeight = false,
   onAddFiles,
   onDropPaths,
   onToggle,
@@ -82,7 +84,7 @@ export function ReferencePanel({
 
   return (
     <div
-      className={`ref-panel ${dragging ? 'ref-panel--dragging' : ''}`}
+      className={`ref-panel ${fullHeight ? 'ref-panel--tab' : ''} ${dragging ? 'ref-panel--dragging' : ''}`}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}

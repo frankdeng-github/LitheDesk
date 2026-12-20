@@ -14,6 +14,7 @@ import type {
   OfflineGuardStats,
   ReferenceDocSummary,
   SaveResult,
+  SidebarFileViewMode,
   StartupMetrics,
   UpdateAssetInfo,
   UpdateCheckResult,
@@ -21,6 +22,14 @@ import type {
   UpdateSettings,
   WorkspaceEntry
 } from '@shared/ipc'
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  clampSidebarWidth,
+  collectAncestorPaths,
+  compactSingleChildDirs,
+  isPathInsideDir,
+  pruneEmptyDirectories
+} from '@shared/workspace-tree'
 import { countChineseDocumentStats } from '@shared/word-count'
 import { AiSettingsModal } from './components/AiSettingsModal'
 import { EditorCanvas } from './components/EditorCanvas'
@@ -59,6 +68,11 @@ export function App() {
   const [workspacePath, setWorkspacePath] = useState<string | null>(null)
   const [tree, setTree] = useState<WorkspaceEntry[]>([])
   const [recentFiles, setRecentFiles] = useState<string[]>([])
+  const [sidebarWidth, setSidebarWidth] = useState(DEFAULT_SIDEBAR_WIDTH)
+  const [fileViewMode, setFileViewMode] = useState<SidebarFileViewMode>('tree')
+  const [showEmptyFolders, setShowEmptyFolders] = useState(false)
+  const [expandedFolders, setExpandedFolders] = useState<string[]>([])
+  const pendingCreateDirRef = useRef<string | undefined>(undefined)
 
   const [documentKey, setDocumentKey] = useState('initial-untitled')
   const [documentPath, setDocumentPath] = useState<string | null>(null)
@@ -219,6 +233,11 @@ export function App() {
         setAiSettings(settings.ai)
         setExportSettings(settings.export)
         setUpdateSettings(settings.update)
+        if (settings.sidebar) {
+          setSidebarWidth(clampSidebarWidth(settings.sidebar.width))
+          setFileViewMode(settings.sidebar.fileViewMode === 'flat' ? 'flat' : 'tree')
+          setShowEmptyFolders(Boolean(settings.sidebar.showEmptyFolders))
+        }
         setAppVersion(version)
         setRecentFiles(settings.recentFiles ?? [])
         setOfflineStats(stats)
@@ -280,6 +299,14 @@ export function App() {
         if (settings.lastWorkspacePath) {
           setWorkspacePath(settings.lastWorkspacePath)
           void refreshTree(settings.lastWorkspacePath)
+          void window.litheDesk
+            .getWorkspaceExpandedFolders(settings.lastWorkspacePath)
+            .then((folders) => {
+              if (active && Array.isArray(folders)) {
+                setExpandedFolders(folders)
+              }
+            })
+            .catch(() => {})
         }
       } catch {
         // Initial load may fail in degraded environments
@@ -305,12 +332,89 @@ export function App() {
     return () => window.clearInterval(id)
   }, [])
 
+  const handleChangeExpandedFolders = useCallback(
+    (next: string[]) => {
+      setExpandedFolders(next)
+      if (workspacePath) {
+        void window.litheDesk.setWorkspaceExpandedFolders(workspacePath, next).catch(() => {})
+      }
+    },
+    [workspacePath]
+  )
+
+  const handleCommitSidebarWidth = useCallback(
+    (nextWidth: number) => {
+      const clamped = clampSidebarWidth(nextWidth)
+      setSidebarWidth(clamped)
+      void window.litheDesk
+        .updateSettings({
+          sidebar: { width: clamped, fileViewMode, showEmptyFolders }
+        })
+        .catch(() => {})
+    },
+    [fileViewMode, showEmptyFolders]
+  )
+
+  const handleChangeFileViewMode = useCallback(
+    (nextMode: SidebarFileViewMode) => {
+      setFileViewMode(nextMode)
+      void window.litheDesk
+        .updateSettings({
+          sidebar: { width: sidebarWidth, fileViewMode: nextMode, showEmptyFolders }
+        })
+        .catch(() => {})
+    },
+    [showEmptyFolders, sidebarWidth]
+  )
+
+  const handleToggleShowEmptyFolders = useCallback(() => {
+    setShowEmptyFolders((prev) => {
+      const next = !prev
+      void window.litheDesk
+        .updateSettings({
+          sidebar: { width: sidebarWidth, fileViewMode, showEmptyFolders: next }
+        })
+        .catch(() => {})
+      return next
+    })
+  }, [fileViewMode, sidebarWidth])
+
+  // Auto-reveal the active document's ancestor folders in the compact tree
+  useEffect(() => {
+    if (!documentPath || tree.length === 0) return
+    const compact = compactSingleChildDirs(
+      showEmptyFolders ? tree : pruneEmptyDirectories(tree)
+    )
+    const ancestors = collectAncestorPaths(compact, documentPath)
+    if (ancestors.length === 0) return
+    setExpandedFolders((prev) => {
+      const existing = new Set(prev)
+      let added = false
+      for (const ancestor of ancestors) {
+        if (!existing.has(ancestor)) {
+          existing.add(ancestor)
+          added = true
+        }
+      }
+      if (!added) return prev
+      const merged = Array.from(existing)
+      if (workspacePath) {
+        void window.litheDesk.setWorkspaceExpandedFolders(workspacePath, merged).catch(() => {})
+      }
+      return merged
+    })
+  }, [documentPath, showEmptyFolders, tree, workspacePath])
+
   const handleOpenFolder = useCallback(async () => {
     try {
       const folder = await window.litheDesk.openFolder()
       if (!folder) return
       setWorkspacePath(folder)
       await refreshTree(folder)
+      const savedExpanded = await window.litheDesk
+        .getWorkspaceExpandedFolders(folder)
+        .catch(() => [])
+      setExpandedFolders(Array.isArray(savedExpanded) ? savedExpanded : [])
     } catch (err) {
       reportError(err instanceof Error ? err.message : '打开文件夹失败。')
     }
@@ -357,7 +461,7 @@ export function App() {
     async (
       prevPath: string | null,
       prevName: string | null,
-      opts?: { discardedUntitled?: boolean }
+      opts?: { discardedUntitled?: boolean; targetDir?: string }
     ) => {
       let createdName: string | null = null
       if (!workspacePath) {
@@ -371,8 +475,16 @@ export function App() {
         void window.litheDesk.clearDraft('__untitled__').catch(() => {})
       } else {
         try {
+          const explicitDir = opts?.targetDir
+          const prevDocDir = getDirName(prevPath)
+          const createDir =
+            explicitDir && isPathInsideDir(workspacePath, explicitDir)
+              ? explicitDir
+              : prevDocDir && isPathInsideDir(workspacePath, prevDocDir)
+                ? prevDocDir
+                : workspacePath
           const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-          const payload = await window.litheDesk.createDocument(workspacePath, `新建文档-${stamp}.md`)
+          const payload = await window.litheDesk.createDocument(createDir, `新建文档-${stamp}.md`)
           createdName = payload.name
           applyDocumentPayload(payload)
           setRecentFiles((prev) =>
@@ -406,37 +518,45 @@ export function App() {
     [applyDocumentPayload, handleSelectFile, refreshTree, reportError, workspacePath]
   )
 
-  const handleCreateDocument = useCallback(async () => {
-    if (!documentPath && content.trim().length > 0) {
-      setNewDocGuardOpen(true)
-      return
-    }
-    if (documentPath) {
-      const ok = await flushPendingSave()
-      if (!ok) return
-      setRecentFiles((prev) =>
-        [documentPath, ...prev.filter((p) => p !== documentPath)].slice(0, 10)
-      )
-      await createFreshDocument(documentPath, fileName)
-      return
-    }
-    await createFreshDocument(null, null)
-  }, [content, createFreshDocument, documentPath, fileName, flushPendingSave])
+  const handleCreateDocument = useCallback(
+    async (targetDir?: string) => {
+      if (!documentPath && content.trim().length > 0) {
+        pendingCreateDirRef.current = targetDir
+        setNewDocGuardOpen(true)
+        return
+      }
+      if (documentPath) {
+        const ok = await flushPendingSave()
+        if (!ok) return
+        setRecentFiles((prev) =>
+          [documentPath, ...prev.filter((p) => p !== documentPath)].slice(0, 10)
+        )
+        await createFreshDocument(documentPath, fileName, { targetDir })
+        return
+      }
+      await createFreshDocument(null, null, { targetDir })
+    },
+    [content, createFreshDocument, documentPath, fileName, flushPendingSave]
+  )
 
   const handleSaveAndCreateNew = useCallback(async () => {
     setNewDocGuardOpen(false)
     const prevName = fileName
+    const targetDir = pendingCreateDirRef.current
+    pendingCreateDirRef.current = undefined
     const saved = await handleSaveAs(content)
     if (!saved || !saved.ok) {
       return
     }
-    await createFreshDocument(saved.path, getBaseName(saved.path) || prevName)
+    await createFreshDocument(saved.path, getBaseName(saved.path) || prevName, { targetDir })
   }, [content, createFreshDocument, fileName, handleSaveAs])
 
   const handleDiscardAndCreateNew = useCallback(async () => {
     setNewDocGuardOpen(false)
     const prevName = fileName
-    await createFreshDocument(null, prevName, { discardedUntitled: true })
+    const targetDir = pendingCreateDirRef.current
+    pendingCreateDirRef.current = undefined
+    await createFreshDocument(null, prevName, { discardedUntitled: true, targetDir })
   }, [createFreshDocument, fileName])
 
   const handleRenameDocument = useCallback(
@@ -821,11 +941,20 @@ export function App() {
             tree={tree}
             recentFiles={recentFiles}
             activePath={documentPath}
+            width={sidebarWidth}
+            fileViewMode={fileViewMode}
+            showEmptyFolders={showEmptyFolders}
+            expandedFolders={expandedFolders}
             references={references}
             referencesBusy={referencesBusy}
+            onResizeWidth={setSidebarWidth}
+            onCommitWidth={handleCommitSidebarWidth}
+            onChangeFileViewMode={handleChangeFileViewMode}
+            onToggleShowEmptyFolders={handleToggleShowEmptyFolders}
+            onChangeExpandedFolders={handleChangeExpandedFolders}
             onOpenFolder={() => void handleOpenFolder()}
             onOpenFile={() => void handleOpenFile()}
-            onCreateDocument={() => void handleCreateDocument()}
+            onCreateDocument={(targetDir) => void handleCreateDocument(targetDir)}
             onSelectFile={(path) => void handleSelectFile(path)}
             onAddReferenceFiles={() => void handleAddReferenceFiles()}
             onDropReferencePaths={(paths) => void handleDropReferencePaths(paths)}

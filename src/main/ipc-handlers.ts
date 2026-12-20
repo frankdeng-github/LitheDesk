@@ -27,9 +27,10 @@ import {
 import { detectSystemFonts, listLocalEditorFonts } from './font-service'
 import {
   loadAppSettings,
+  loadWorkspaceMetadata,
   recordRecentFile,
-  saveWorkspaceMetadata,
-  updateAppSettings
+  updateAppSettings,
+  updateWorkspaceMetadata
 } from './metadata-store'
 import type { OfflineGuardController } from './offline-guard'
 import type { ReferenceManager } from './reference-service'
@@ -126,10 +127,15 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
       const payload = await createDocument(folderPath, fileName, '')
       addAssetRoot(allowedAssetRoots, path.dirname(payload.path))
       await recordRecentFile(userDataDir, payload.path)
-      await saveWorkspaceMetadata(folderPath, {
-        lastOpenedFile: payload.path,
-        updatedAtMs: Date.now()
-      })
+      const settings = await loadAppSettings(userDataDir)
+      if (settings.lastWorkspacePath) {
+        const rel = path.relative(path.resolve(settings.lastWorkspacePath), payload.path)
+        if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
+          await updateWorkspaceMetadata(settings.lastWorkspacePath, {
+            lastOpenedFile: payload.path
+          })
+        }
+      }
       return payload
     }
   )
@@ -160,9 +166,8 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
     if (settings.lastWorkspacePath) {
       const rel = path.relative(path.resolve(settings.lastWorkspacePath), resolved)
       if (!rel.startsWith('..') && !path.isAbsolute(rel)) {
-        await saveWorkspaceMetadata(settings.lastWorkspacePath, {
-          lastOpenedFile: resolved,
-          updatedAtMs: Date.now()
+        await updateWorkspaceMetadata(settings.lastWorkspacePath, {
+          lastOpenedFile: resolved
         })
       }
     }
@@ -259,6 +264,26 @@ export function registerIpcHandlers(ctx: IpcHandlersContext): void {
         fileName || 'image.png'
       )
       return imported.relativePath
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_GET_EXPANDED,
+    async (_event, workspacePath: string): Promise<string[]> => {
+      if (!workspacePath) return []
+      const meta = await loadWorkspaceMetadata(workspacePath)
+      return meta?.expandedFolders ?? []
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.WORKSPACE_SET_EXPANDED,
+    async (_event, workspacePath: string, expandedFolders: string[]): Promise<void> => {
+      if (!workspacePath) return
+      const sanitized = Array.isArray(expandedFolders)
+        ? expandedFolders.filter((p): p is string => typeof p === 'string')
+        : []
+      await updateWorkspaceMetadata(workspacePath, { expandedFolders: sanitized })
     }
   )
 

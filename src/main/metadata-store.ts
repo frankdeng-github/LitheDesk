@@ -3,12 +3,18 @@ import path from 'node:path'
 import { DEFAULT_EDITOR_FONT_FAMILY, isEditorFontSelection } from '@shared/editor-fonts'
 import type { AiSettings, AppSettings, ExportSettings, UpdateSettings } from '@shared/ipc'
 import { PERFORMANCE_BUDGETS } from '@shared/metrics'
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  clampSidebarWidth,
+  type SidebarSettings
+} from '@shared/workspace-tree'
 import { writeFileAtomic } from './file-service'
 
 export interface WorkspaceMetadata {
   lastOpenedFile: string | null
   updatedAtMs: number
   referencePaths?: string[]
+  expandedFolders?: string[]
 }
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
@@ -32,6 +38,12 @@ export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = {
   ignoredVersion: null
 }
 
+export const DEFAULT_SIDEBAR_SETTINGS: SidebarSettings = {
+  width: DEFAULT_SIDEBAR_WIDTH,
+  fileViewMode: 'tree',
+  showEmptyFolders: false
+}
+
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   fontFamily: DEFAULT_EDITOR_FONT_FAMILY,
@@ -45,7 +57,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   onboardingCompleted: false,
   ai: { ...DEFAULT_AI_SETTINGS },
   export: { ...DEFAULT_EXPORT_SETTINGS },
-  update: { ...DEFAULT_UPDATE_SETTINGS }
+  update: { ...DEFAULT_UPDATE_SETTINGS },
+  sidebar: { ...DEFAULT_SIDEBAR_SETTINGS }
 }
 
 function appStatePath(userDataDir: string): string {
@@ -80,6 +93,11 @@ export async function loadAppSettings(userDataDir: string): Promise<AppSettings>
       update: {
         ...DEFAULT_UPDATE_SETTINGS,
         ...(parsed.update && typeof parsed.update === 'object' ? parsed.update : {})
+      },
+      sidebar: {
+        width: clampSidebarWidth(parsed.sidebar?.width),
+        fileViewMode: parsed.sidebar?.fileViewMode === 'flat' ? 'flat' : 'tree',
+        showEmptyFolders: Boolean(parsed.sidebar?.showEmptyFolders)
       }
     }
   } catch {
@@ -87,7 +105,8 @@ export async function loadAppSettings(userDataDir: string): Promise<AppSettings>
       ...DEFAULT_SETTINGS,
       ai: { ...DEFAULT_AI_SETTINGS },
       export: { ...DEFAULT_EXPORT_SETTINGS },
-      update: { ...DEFAULT_UPDATE_SETTINGS }
+      update: { ...DEFAULT_UPDATE_SETTINGS },
+      sidebar: { ...DEFAULT_SIDEBAR_SETTINGS }
     }
   }
 }
@@ -126,6 +145,16 @@ export async function updateAppSettings(
       ...DEFAULT_UPDATE_SETTINGS,
       ...current.update,
       ...(patch.update && typeof patch.update === 'object' ? patch.update : {})
+    },
+    sidebar: {
+      width: clampSidebarWidth(patch.sidebar?.width ?? current.sidebar?.width),
+      fileViewMode:
+        (patch.sidebar?.fileViewMode ?? current.sidebar?.fileViewMode) === 'flat'
+          ? 'flat'
+          : 'tree',
+      showEmptyFolders: Boolean(
+        patch.sidebar?.showEmptyFolders ?? current.sidebar?.showEmptyFolders
+      )
     }
   }
   await saveAppSettings(userDataDir, next)
@@ -153,6 +182,9 @@ export async function loadWorkspaceMetadata(
       updatedAtMs: typeof parsed.updatedAtMs === 'number' ? parsed.updatedAtMs : Date.now(),
       referencePaths: Array.isArray(parsed.referencePaths)
         ? parsed.referencePaths.filter((p): p is string => typeof p === 'string')
+        : undefined,
+      expandedFolders: Array.isArray(parsed.expandedFolders)
+        ? parsed.expandedFolders.filter((p): p is string => typeof p === 'string')
         : undefined
     }
   } catch {
@@ -165,4 +197,24 @@ export async function saveWorkspaceMetadata(
   meta: WorkspaceMetadata
 ): Promise<void> {
   await writeFileAtomic(workspaceMetaPath(workspaceDir), JSON.stringify(meta, null, 2))
+}
+
+export async function updateWorkspaceMetadata(
+  workspaceDir: string,
+  patch: Partial<WorkspaceMetadata>
+): Promise<WorkspaceMetadata> {
+  const existing = await loadWorkspaceMetadata(workspaceDir)
+  const next: WorkspaceMetadata = {
+    lastOpenedFile:
+      patch.lastOpenedFile !== undefined
+        ? patch.lastOpenedFile
+        : (existing?.lastOpenedFile ?? null),
+    updatedAtMs: Date.now(),
+    referencePaths:
+      patch.referencePaths !== undefined ? patch.referencePaths : existing?.referencePaths,
+    expandedFolders:
+      patch.expandedFolders !== undefined ? patch.expandedFolders : existing?.expandedFolders
+  }
+  await saveWorkspaceMetadata(workspaceDir, next)
+  return next
 }

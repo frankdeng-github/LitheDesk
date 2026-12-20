@@ -741,16 +741,16 @@
 .canvas-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow: auto;
   padding: 28px 24px 64px;
   background: var(--bg-app);
 }
 
 .paper {
-  max-width: var(--paper-max-width);
+  max-width: calc(var(--paper-max-width) * var(--editor-zoom, 1));
   min-height: calc(100% - 8px);
   margin: 0 auto;
-  padding: 40px 48px 72px;
+  padding: calc(40px * var(--editor-zoom, 1)) calc(48px * var(--editor-zoom, 1)) calc(72px * var(--editor-zoom, 1));
   background: var(--bg-paper);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -759,7 +759,7 @@
 .lithe-prosemirror {
   outline: none;
   font-family: var(--editor-font-family, var(--font-sans));
-  font-size: var(--editor-font-size);
+  font-size: calc(var(--editor-font-size) * var(--editor-zoom, 1));
   line-height: var(--editor-line-height);
   color: var(--text-primary);
   word-break: break-word;
@@ -984,6 +984,72 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 340px;
+}
+
+.statusbar-sep {
+  width: 1px;
+  height: 12px;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.statusbar-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.statusbar-zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.statusbar-zoom-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.statusbar-zoom-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.statusbar-zoom-slider {
+  width: 84px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.statusbar-zoom-select {
+  height: 20px;
+  padding: 0 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.statusbar-zoom-select:hover,
+.statusbar-zoom-select:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  outline: none;
 }
 
 @media (max-width: 960px) {

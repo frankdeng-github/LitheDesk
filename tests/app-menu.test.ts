@@ -49,6 +49,9 @@ describe('buildAppMenuTemplate', () => {
     clickByLabel('导出 Word / PDF…')
     clickByLabel('切换左侧文件栏')
     clickByLabel('切换右侧大纲 / AI')
+    clickByLabel('放大')
+    clickByLabel('缩小')
+    clickByLabel('重置缩放')
     clickByLabel('AI 模型设置…')
     clickByLabel('检查更新…')
 
@@ -61,6 +64,9 @@ describe('buildAppMenuTemplate', () => {
       'open-export',
       'toggle-sidebar',
       'toggle-outline',
+      'zoom-in',
+      'zoom-out',
+      'zoom-reset',
       'open-settings',
       'check-updates'
     ])

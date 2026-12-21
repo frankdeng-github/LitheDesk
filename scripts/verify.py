@@ -38,8 +38,8 @@ def run_steps(steps: list[tuple[str, list[str]]], env: dict[str, str]) -> int:
 
     print("\n--- Verification Summary ---")
     for name, rc, dur in results:
-        print(f"  {name:<14} {'PASS' if rc == 0 else 'FAIL'}  ({dur}s)")
-    print(f"  total          {round(time.monotonic() - t_total, 2)}s")
+        print(f"  {name:<16} {'PASS' if rc == 0 else 'FAIL'}  ({dur}s)")
+    print(f"  total            {round(time.monotonic() - t_total, 2)}s")
     return 0 if all(rc == 0 for _, rc, _ in results) else 1
 
 
@@ -59,6 +59,18 @@ def _resolve_main_root() -> Path:
     return ROOT
 
 
+def _resolve_node_runner() -> list[str] | None:
+    main_root = _resolve_main_root()
+    has_node_modules = (ROOT / "node_modules").exists() or (main_root / "node_modules").exists()
+    if not has_node_modules:
+        return None
+    if shutil.which("npm"):
+        return ["npm", "run"]
+    if shutil.which("pnpm"):
+        return ["pnpm", "run"]
+    return None
+
+
 def _resolve_pytest_cmd() -> list[str] | None:
     main_root = _resolve_main_root()
     for base in (main_root, ROOT):
@@ -75,12 +87,29 @@ def _resolve_pytest_cmd() -> list[str] | None:
     return None
 
 
+def _node_steps_or_skip(script_names: list[str], env: dict[str, str]) -> list[tuple[str, list[str]]] | None:
+    runner = _resolve_node_runner()
+    if runner is not None:
+        return [(name, [*runner, name]) for name in script_names]
+    if env.get("CI") == "true":
+        print(
+            f"SKIP: Node toolchain or node_modules unavailable in CI=true; skipping {', '.join(script_names)}",
+            flush=True,
+        )
+        return []
+    print(
+        f"ERROR: Node toolchain (npm/pnpm) or node_modules missing for: {', '.join(script_names)}",
+        file=sys.stderr,
+    )
+    return None
+
+
 def run_fast(env: dict[str, str]) -> int:
     steps: list[tuple[str, list[str]]] = [("arch_guard", [sys.executable, "scripts/arch_guard.py"])]
     if shutil.which("ruff"):
         py_files = [
             p for p in ROOT.rglob("*.py")
-            if not (set(p.relative_to(ROOT).parts) & {".git", ".venv", "__pycache__", "outputs"})
+            if not (set(p.relative_to(ROOT).parts) & {".git", ".jj", ".venv", "__pycache__", "outputs"})
         ]
         if py_files:
             steps.append(("ruff", ["ruff", "check", "."]))
@@ -91,11 +120,21 @@ def run_fast(env: dict[str, str]) -> int:
         else:
             print("ERROR: tests/ exists but no working pytest environment found (avoid broken global shim)", file=sys.stderr)
             return 1
+
+    node_steps = _node_steps_or_skip(["typecheck", "test", "check:licenses"], env)
+    if node_steps is None:
+        return 1
+    steps.extend(node_steps)
     return run_steps(steps, env)
 
 
 def run_ui(env: dict[str, str]) -> int:
-    return 0
+    node_steps = _node_steps_or_skip(["build", "smoke:electron"], env)
+    if node_steps is None:
+        return 1
+    if not node_steps:
+        return 0
+    return run_steps(node_steps, env)
 
 
 def main() -> int:

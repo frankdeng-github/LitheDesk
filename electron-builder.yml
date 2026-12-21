@@ -40,14 +40,17 @@ files:
   - '!node_modules/crelt/**'
   - '!node_modules/csstype/**'
   - '!node_modules/@types/**'
-  # Unused docx build formats & sub-entrypoints (keep index.cjs and index.umd.cjs for package.json main)
+  # Unused docx build formats & sub-entrypoints (Node require resolves dist/index.cjs via exports)
   - '!node_modules/docx/dist/*.iife.js'
   - '!node_modules/docx/dist/*.mjs'
+  - '!node_modules/docx/dist/index.umd.cjs'
   - '!node_modules/docx/dist/{bibliography,charts,embedded-files,html,layout,macros,math,shapes,signature-lines,watermarks}.*'
-  # Unused pdfjs-dist builds/viewer (keep legacy/build/pdf.min.mjs, pdf.worker.min.mjs, cmaps, LICENSE)
+  # Unused pdfjs-dist optional native canvas & builds/viewer (keep legacy/build/pdf.min.mjs, pdf.worker.min.mjs, cmaps, LICENSE)
+  - '!node_modules/@napi-rs/**'
   - '!node_modules/pdfjs-dist/build/**'
   - '!node_modules/pdfjs-dist/web/**'
   - '!node_modules/pdfjs-dist/legacy/web/**'
+  - '!node_modules/pdfjs-dist/legacy/image_decoders/**'
   - '!node_modules/pdfjs-dist/wasm/**'
   - '!node_modules/pdfjs-dist/types/**'
   - '!node_modules/pdfjs-dist/image_decoders/**'
@@ -57,6 +60,15 @@ files:
   - '!node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'
   - '!node_modules/pdfjs-dist/legacy/build/pdf.renderer.*'
   - '!node_modules/pdfjs-dist/legacy/build/pdf.sandbox.*'
+  # Browser-only bundles unused in Node main process
+  - '!node_modules/mammoth/mammoth.browser.js'
+  - '!node_modules/mammoth/mammoth.browser.min.js'
+  - '!node_modules/mammoth/browser/**'
+  - '!node_modules/jszip/dist/**'
+  - '!node_modules/pako/dist/**'
+  - '!node_modules/fflate/umd/**'
+  - '!node_modules/fflate/esm/**'
+  - '!node_modules/fflate/lib/browser.cjs'
   # Non-runtime maps, type declarations, and docs
   - '!node_modules/**/*.map'
   - '!node_modules/**/*.d.ts'

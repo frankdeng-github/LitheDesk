@@ -1,7 +1,8 @@
 # LitheDesk — Project Map & Engineering Rules
 
 ## 1. Stack & Layout
-- **Stack**: `python`
+- **Stack**: `electron-typescript`
+- **Contracts & Ownership**: See `docs/CONTRACT_OWNERSHIP.md`
 - **Module Map**: See `docs/FEATURE_MAP.md`
 - **Decisions & Pitfalls**: See `memory/MEMORY.md` (never write secrets/tokens)
 
@@ -11,6 +12,9 @@
 - **Test-first**: Never write directly to production nodes without explicit release authorization.
 
 ## 3. Verification & Definition of Done
-1. Fast local check: `python3 scripts/verify.py --fast`
-2. Fail-closed isolated verification (required before stop/merge): `harness-verify --repo . --mode fast`
-3. Heterogeneous cross-review: `cross-review --repo . --author-family gemini --evidence-json <evidence_path>`
+1. Unified verify wrapper: `./scripts/verify.sh` (fast) or `./scripts/verify.sh --full`
+2. Fast local check: `python3 scripts/verify.py --fast`
+3. Build check: `pnpm build`
+4. Electron smoke test: `pnpm smoke:electron`
+5. Fail-closed isolated verification (required before stop/merge): `harness-verify --repo . --mode fast`
+6. Heterogeneous cross-review: `cross-review --repo . --author-family gemini --evidence-json <evidence_path>`

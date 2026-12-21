@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SaveResult } from '@shared/ipc'
+import type { SaveStatus } from '@shared/contracts/document'
 
-export type SaveStatus = 'saved' | 'draft-saved' | 'unsaved' | 'saving'
+export type { SaveStatus }
 
 interface UseAutoSaveOptions {
   documentPath: string | null

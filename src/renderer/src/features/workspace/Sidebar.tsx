@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode
+} from 'react'
 import {
   BookPlus,
   ChevronDown,
@@ -16,7 +24,7 @@ import {
   Search,
   X
 } from 'lucide-react'
-import type { ReferenceDocSummary, SidebarFileViewMode, WorkspaceEntry } from '@shared/ipc'
+import type { SidebarFileViewMode, WorkspaceEntry } from '@shared/ipc'
 import {
   DEFAULT_SIDEBAR_WIDTH,
   clampSidebarWidth,
@@ -26,7 +34,6 @@ import {
   pruneEmptyDirectories,
   type CompactTreeNode
 } from '@shared/workspace-tree'
-import { ReferencePanel } from './ReferencePanel'
 
 interface SidebarProps {
   workspacePath: string | null
@@ -37,8 +44,8 @@ interface SidebarProps {
   fileViewMode: SidebarFileViewMode
   showEmptyFolders: boolean
   expandedFolders: readonly string[]
-  references: ReferenceDocSummary[]
-  referencesBusy: boolean
+  referencesCount: number
+  referencesSlot: ReactNode
   onResizeWidth: (width: number) => void
   onCommitWidth: (width: number) => void
   onChangeFileViewMode: (mode: SidebarFileViewMode) => void
@@ -48,11 +55,6 @@ interface SidebarProps {
   onOpenFile: () => void
   onCreateDocument: (targetDir?: string) => void
   onSelectFile: (filePath: string) => void
-  onAddReferenceFiles: () => void
-  onDropReferencePaths: (paths: string[]) => void
-  onToggleReference: (refId: string, enabled: boolean) => void
-  onRemoveReference: (refId: string) => void
-  onOpenReference: (filePath: string) => void
   onAddFileToReferences: (filePath: string) => void
 }
 
@@ -191,8 +193,8 @@ export function Sidebar({
   fileViewMode,
   showEmptyFolders,
   expandedFolders,
-  references,
-  referencesBusy,
+  referencesCount,
+  referencesSlot,
   onResizeWidth,
   onCommitWidth,
   onChangeFileViewMode,
@@ -202,11 +204,6 @@ export function Sidebar({
   onOpenFile,
   onCreateDocument,
   onSelectFile,
-  onAddReferenceFiles,
-  onDropReferencePaths,
-  onToggleReference,
-  onRemoveReference,
-  onOpenReference,
   onAddFileToReferences
 }: SidebarProps) {
   const [activeTab, setActiveTab] = useState<SidebarTab>('files')
@@ -325,8 +322,8 @@ export function Sidebar({
           onDragEnter={() => setActiveTab('references')}
         >
           <span>参考资料</span>
-          {references.length > 0 && (
-            <span className="sidebar-tab-badge">{references.length}</span>
+          {referencesCount > 0 && (
+            <span className="sidebar-tab-badge">{referencesCount}</span>
           )}
         </button>
       </div>
@@ -545,16 +542,7 @@ export function Sidebar({
           )}
         </>
       ) : (
-        <ReferencePanel
-          references={references}
-          busy={referencesBusy}
-          fullHeight
-          onAddFiles={onAddReferenceFiles}
-          onDropPaths={onDropReferencePaths}
-          onToggle={onToggleReference}
-          onRemove={onRemoveReference}
-          onOpenReference={onOpenReference}
-        />
+        referencesSlot
       )}
 
       <div

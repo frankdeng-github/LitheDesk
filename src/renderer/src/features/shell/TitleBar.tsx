@@ -10,8 +10,8 @@ import {
   Sun
 } from 'lucide-react'
 import type { OfflineGuardStats } from '@shared/ipc'
-import type { SaveStatus } from '../hooks/useAutoSave'
-import type { ResolvedTheme } from '../hooks/useTheme'
+import type { SaveStatus } from '@shared/contracts/document'
+import type { ResolvedTheme } from '@shared/theme'
 
 interface TitleBarProps {
   fileName: string

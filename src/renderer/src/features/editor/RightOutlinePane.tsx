@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/react'
-import type { AiModelContextInfo, AiSettings, ReferenceDocSummary } from '@shared/ipc'
-import { AiChatPane } from './AiChatPane'
 
 interface HeadingItem {
   level: number
@@ -11,13 +9,7 @@ interface HeadingItem {
 
 interface RightOutlinePaneProps {
   editor: Editor | null
-  documentContent: string
-  aiSettings: AiSettings | null
-  modelContextInfo: AiModelContextInfo | null
-  references: ReferenceDocSummary[]
-  onOpenSettings: () => void
-  onQuickChangeContextWindow: (tokens: number | null) => void
-  onError: (message: string) => void
+  chatSlot: ReactNode
 }
 
 type RightTab = 'outline' | 'chat'
@@ -39,16 +31,7 @@ function extractHeadings(editor: Editor): HeadingItem[] {
   return items
 }
 
-export function RightOutlinePane({
-  editor,
-  documentContent,
-  aiSettings,
-  modelContextInfo,
-  references,
-  onOpenSettings,
-  onQuickChangeContextWindow,
-  onError
-}: RightOutlinePaneProps) {
+export function RightOutlinePane({ editor, chatSlot }: RightOutlinePaneProps) {
   const [activeTab, setActiveTab] = useState<RightTab>('outline')
   const [headings, setHeadings] = useState<HeadingItem[]>([])
 
@@ -123,16 +106,7 @@ export function RightOutlinePane({
           )}
         </div>
       ) : (
-        <AiChatPane
-          editor={editor}
-          documentContent={documentContent}
-          aiSettings={aiSettings}
-          modelContextInfo={modelContextInfo}
-          references={references}
-          onOpenSettings={onOpenSettings}
-          onQuickChangeContextWindow={onQuickChangeContextWindow}
-          onError={onError}
-        />
+        chatSlot
       )}
     </aside>
   )

@@ -31,7 +31,7 @@ import {
   type EditorFontSelection,
   type LocalFontInfo
 } from '@shared/editor-fonts'
-import { getActiveTextAlign } from '../editor/text-align-extension'
+import { getActiveTextAlign } from '../../editor/text-align-extension'
 
 interface ToolbarProps {
   editor: Editor | null
